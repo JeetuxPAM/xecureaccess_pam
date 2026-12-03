@@ -1,23 +1,56 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownAZ, Clock, KeyRound, Layers, Plus, Search, ShieldAlert, ShieldCheck, Star, Tag } from 'lucide-react';
-import type { VaultEntry, VaultEntryInput } from '../../shared/types';
+import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, Lock, Plus, Search, Star, Tag } from 'lucide-react';
+import type { VaultEntry, VaultEntryInput, VaultStatus } from '../../shared/types';
 import { api, isElectron } from '../api';
 import { errorText, useToast } from '../components/Toast';
 import EntryEditor, { emptyDraft, toDraft } from './EntryEditor';
+import ImportDialog from './ImportDialog';
 import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
-import { dateGroup, passwordStrength, reusedIds } from './util';
+import LockScreen from './LockScreen';
+import { dateGroup, reusedIds } from './util';
+
+/**
+ * Password Manager tab. Always opens locked: the user must enter the master password
+ * (or create one the first time). Leaving the tab locks the vault again.
+ */
+export default function PasswordManager() {
+  const toast = useToast();
+  const [status, setStatus] = useState<VaultStatus | null>(null);
+
+  useEffect(() => {
+    api.vault
+      .lock()
+      .then(setStatus)
+      .catch((e) => toast(errorText(e), 'error'));
+    return () => {
+      void api.vault.lock();
+    };
+  }, [toast]);
+
+  if (!status) return <div className="lock-screen" />;
+  if (!status.unlocked) {
+    return <LockScreen mode={status.hasMaster ? 'unlock' : 'setup'} onUnlocked={() => setStatus({ hasMaster: true, unlocked: true })} />;
+  }
+  return (
+    <Vault
+      onLock={async () => {
+        setStatus(await api.vault.lock());
+      }}
+    />
+  );
+}
 
 /** Sidebar selection: a fixed view or a tag. */
-type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'health' } | { kind: 'tag'; tag: string };
+type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'tag'; tag: string };
 type Sort = 'recent' | 'name';
 type Mode = 'view' | 'edit' | 'new';
 
-export default function PasswordManager() {
+function Vault({ onLock }: { onLock(): void }) {
   const toast = useToast();
   const [entries, setEntries] = useState<VaultEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [encrypted, setEncrypted] = useState(true);
+  const [importing, setImporting] = useState(false);
 
   const [view, setView] = useState<View>({ kind: 'all' });
   const [query, setQuery] = useState('');
@@ -30,18 +63,15 @@ export default function PasswordManager() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.vault.list(), api.vault.isEncrypted()])
-      .then(([list, enc]) => {
-        setEntries(list);
-        setEncrypted(enc);
-      })
+    api.vault
+      .list()
+      .then(setEntries)
       .catch((e) => toast(errorText(e), 'error'))
       .finally(() => setLoading(false));
   }, [toast]);
 
   /* ---------- derived ---------- */
   const reused = useMemo(() => reusedIds(entries), [entries]);
-  const atRisk = useCallback((e: VaultEntry) => passwordStrength(e.password) === 'weak' || reused.has(e.id), [reused]);
   const tagCounts = useMemo(() => {
     const m = new Map<string, number>();
     entries.forEach((e) => e.tags.forEach((t) => m.set(t, (m.get(t) ?? 0) + 1)));
@@ -52,12 +82,7 @@ export default function PasswordManager() {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return entries
-      .filter((e) => {
-        if (view.kind === 'favorites') return e.pinned;
-        if (view.kind === 'health') return atRisk(e);
-        if (view.kind === 'tag') return e.tags.includes(view.tag);
-        return true;
-      })
+      .filter((e) => (view.kind === 'favorites' ? e.pinned : view.kind === 'tag' ? e.tags.includes(view.tag) : true))
       .filter(
         (e) =>
           !q ||
@@ -67,11 +92,9 @@ export default function PasswordManager() {
           e.websites.some((w) => w.toLowerCase().includes(q)),
       )
       .sort((a, b) =>
-        sort === 'name'
-          ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
-          : b.updatedAt.localeCompare(a.updatedAt),
+        sort === 'name' ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) : b.updatedAt.localeCompare(a.updatedAt),
       );
-  }, [entries, view, query, sort, atRisk]);
+  }, [entries, view, query, sort]);
 
   const groups = useMemo(() => {
     const out: { label: string; items: VaultEntry[] }[] = [];
@@ -99,6 +122,11 @@ export default function PasswordManager() {
     setDraft(null);
     setBaseline('');
     setMode('view');
+  };
+  const newItem = () => {
+    if (!confirmDiscard()) return;
+    setSelectedId(null);
+    startEdit(emptyDraft(), 'new');
   };
 
   const select = (id: string) => {
@@ -150,8 +178,58 @@ export default function PasswordManager() {
     }
   };
 
-  const isActive = (v: View) =>
-    v.kind === view.kind && (v.kind !== 'tag' || (view.kind === 'tag' && view.tag === v.tag));
+  const lock = () => {
+    if (confirmDiscard()) onLock();
+  };
+
+  const importDialog = importing && (
+    <ImportDialog
+      onClose={() => setImporting(false)}
+      onImported={(added) => {
+        setEntries((list) => [...list, ...added]);
+        setImporting(false);
+        setView({ kind: 'all' });
+        if (added[0]) setSelectedId(added[0].id);
+      }}
+    />
+  );
+
+  /* ---------- empty vault: first-run choices ---------- */
+  if (!loading && entries.length === 0 && !draft) {
+    return (
+      <div className="vault-empty">
+        <div className="vault-empty-inner">
+          <div className="pm-placeholder-icon">
+            <KeyRound size={26} strokeWidth={1.6} />
+          </div>
+          <h2>Your vault is ready</h2>
+          <p className="muted">Add your first item, or bring your passwords over from another password manager.</p>
+          <div className="choice-grid">
+            <button className="choice-card" onClick={newItem}>
+              <span className="choice-icon">
+                <Plus size={20} />
+              </span>
+              <span className="choice-title">Add a new item</span>
+              <span className="choice-text">Save a password, API token or SSH key manually.</span>
+            </button>
+            <button className="choice-card" onClick={() => setImporting(true)}>
+              <span className="choice-icon">
+                <FileUp size={20} />
+              </span>
+              <span className="choice-title">Import existing items</span>
+              <span className="choice-text">From 1Password, Bitwarden, LastPass, Chrome and more (CSV or JSON).</span>
+            </button>
+          </div>
+          <button className="link-btn lock-link" onClick={lock}>
+            <Lock size={13} /> Lock vault
+          </button>
+        </div>
+        {importDialog}
+      </div>
+    );
+  }
+
+  const isActive = (v: View) => v.kind === view.kind && (v.kind !== 'tag' || (view.kind === 'tag' && view.tag === v.tag));
 
   const navItem = (v: View, icon: React.ReactNode, label: string, count: number, key = label) => (
     <button key={key} className={`nav-item ${isActive(v) ? 'active' : ''}`} onClick={() => setView(v)}>
@@ -161,21 +239,13 @@ export default function PasswordManager() {
     </button>
   );
 
-  const viewTitle =
-    view.kind === 'all' ? 'All items' : view.kind === 'favorites' ? 'Favorites' : view.kind === 'health' ? 'Needs attention' : `#${view.tag}`;
+  const viewTitle = view.kind === 'all' ? 'All items' : view.kind === 'favorites' ? 'Favorites' : `#${view.tag}`;
 
   return (
     <div className="pm">
       {/* ---------- Sidebar ---------- */}
       <aside className="pm-sidebar">
-        <button
-          className="btn btn-primary btn-block"
-          onClick={() => {
-            if (!confirmDiscard()) return;
-            setSelectedId(null);
-            startEdit(emptyDraft(), 'new');
-          }}
-        >
+        <button className="btn btn-primary btn-block" onClick={newItem}>
           <Plus size={16} /> New item
         </button>
 
@@ -183,7 +253,6 @@ export default function PasswordManager() {
         <nav className="nav-group">
           {navItem({ kind: 'all' }, <Layers size={16} />, 'All items', entries.length)}
           {navItem({ kind: 'favorites' }, <Star size={16} />, 'Favorites', entries.filter((e) => e.pinned).length)}
-          {navItem({ kind: 'health' }, <ShieldAlert size={16} />, 'Needs attention', entries.filter(atRisk).length)}
         </nav>
 
         <div className="nav-heading">Tags</div>
@@ -193,15 +262,15 @@ export default function PasswordManager() {
         </nav>
 
         <div className="pm-sidebar-foot">
-          {encrypted ? (
-            <span className="secure-note">
-              <ShieldCheck size={14} /> Encrypted on this device
-            </span>
-          ) : (
-            <span className="secure-note warn">
-              <ShieldAlert size={14} /> {isElectron ? 'Encryption unavailable' : 'Preview mode · not encrypted'}
-            </span>
-          )}
+          <button className="nav-item" onClick={() => setImporting(true)}>
+            <FileUp size={16} />
+            <span className="nav-label">Import items</span>
+          </button>
+          <button className="nav-item" onClick={lock}>
+            <Lock size={16} />
+            <span className="nav-label">Lock vault</span>
+          </button>
+          {!isElectron && <p className="preview-note">Browser preview · data not encrypted</p>}
         </div>
       </aside>
 
@@ -217,11 +286,7 @@ export default function PasswordManager() {
           <span className="pm-list-title">
             {viewTitle} <span className="muted">({visible.length})</span>
           </span>
-          <button
-            className="btn btn-text btn-sm"
-            title="Change sort order"
-            onClick={() => setSort((s) => (s === 'recent' ? 'name' : 'recent'))}
-          >
+          <button className="btn btn-text btn-sm" title="Change sort order" onClick={() => setSort((s) => (s === 'recent' ? 'name' : 'recent'))}>
             {sort === 'recent' ? <Clock size={14} /> : <ArrowDownAZ size={14} />}
             {sort === 'recent' ? 'Recent' : 'Name'}
           </button>
@@ -253,7 +318,6 @@ export default function PasswordManager() {
                     <span className="pm-item-title">{e.title}</span>
                     <span className="pm-item-sub">{e.username || e.websites[0] || (e.secretKey ? 'Secret key' : '—')}</span>
                   </span>
-                  {atRisk(e) && <ShieldAlert size={14} className="risk" aria-label="Needs attention" />}
                   {e.pinned && <Star size={13} className="fav" aria-label="Favorite" />}
                 </div>
               ))}
@@ -287,20 +351,12 @@ export default function PasswordManager() {
             <div className="pm-placeholder-icon">
               <KeyRound size={28} strokeWidth={1.5} />
             </div>
-            <h3>{entries.length === 0 ? 'Your vault is empty' : 'Select an item'}</h3>
-            <p className="muted">
-              {entries.length === 0
-                ? 'Store passwords, API tokens and SSH keys securely on this device.'
-                : 'Choose an item from the list to see its details.'}
-            </p>
-            {entries.length === 0 && (
-              <button className="btn btn-primary" onClick={() => startEdit(emptyDraft(), 'new')}>
-                <Plus size={16} /> Create your first item
-              </button>
-            )}
+            <h3>Select an item</h3>
+            <p className="muted">Choose an item from the list to see its details.</p>
           </div>
         )}
       </section>
+      {importDialog}
     </div>
   );
 }

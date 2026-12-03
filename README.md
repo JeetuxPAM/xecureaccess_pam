@@ -6,11 +6,13 @@ Desktop client (Electron + React + TypeScript) for the XecureAccess PAM platform
 | --- | --- |
 | **Protocol** | Thick-client tools per protocol (RDP, SSH, Postgres, Oracle, MSSQL, MySQL, MongoDB). Configure / re-configure each client's executable path and launch arguments. |
 | **Web Apps** | Register this device with a PAM server (server URL + secret key). |
-| **Password Manager** | Three-pane vault (sidebar · list · detail): All items, Favorites, Needs attention (weak/reused passwords) and per-tag views; search; sort by recent or name; read-only detail view with reveal/copy and an Edit mode for title (required), username/key name, password (generator), multi-line secret key, websites, note, custom fields (with hide) and tags. |
+| **Password Manager** | Locked by a master password (created on first use) every time the tab is opened; leaving the tab locks it again. An empty vault offers **Add a new item** or **Import existing items** (CSV from 1Password, Bitwarden, LastPass, Proton Pass, Chrome/Edge, Firefox, KeePass; Bitwarden JSON; XecureAccess JSON). Three-pane vault (sidebar · list · detail) with All items, Favorites and per-tag views, search, sort by recent or name, a read-only detail view with reveal/copy, and an Edit mode for title (required), username/key name, password (generator), multi-line secret key, websites, note, custom fields (with hide) and tags. |
 
 ## Security model
 
-- Vault items and the device secret key are encrypted at rest with the OS keystore via Electron `safeStorage` (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and stored in the app's user-data folder (`%APPDATA%\XecureAccess` on Windows). If OS encryption is unavailable, saving is refused rather than writing plain text.
+- Vault items are encrypted with AES-256-GCM using a key derived from the master password (scrypt, N=2^15). The key only exists in main-process memory while the vault is unlocked; failed unlock attempts are progressively delayed. The master password itself is never stored.
+- That ciphertext, and the device secret key, are additionally encrypted with the OS keystore via Electron `safeStorage` (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and stored in the app's user-data folder (`%APPDATA%\XecureAccess` on Windows). If OS encryption is unavailable, saving is refused rather than writing plain text.
+- There is no master-password recovery: forgetting it means the vault cannot be decrypted.
 - Renderer runs with `contextIsolation`, `sandbox` and no Node integration; it talks to the main process only through the typed bridge in `electron/preload.ts`.
 - Copied secrets are cleared from the clipboard after 30 seconds if unchanged.
 - The packaged app ships with a strict Content-Security-Policy.

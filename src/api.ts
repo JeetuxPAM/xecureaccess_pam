@@ -30,10 +30,52 @@ function browserMock(): XecureApi {
     }
   };
 
+  // Preview-only master password check (PBKDF2 hash in localStorage). Items themselves stay unencrypted here.
+  let unlocked = false;
+  const hashPw = async (pw: string, salt: string) => {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 200_000 }, base, 256);
+    return btoa(String.fromCharCode(...new Uint8Array(bits)));
+  };
+  const status = () => ({ hasMaster: Boolean(get<{ hash: string } | null>('master', null)), unlocked });
+  const requireUnlocked = () => {
+    if (!unlocked) throw new Error('Vault is locked.');
+  };
+
   return {
     vault: {
+      async status() {
+        return status();
+      },
+      async setup(pw) {
+        if (status().hasMaster) throw new Error('A master password is already set.');
+        if (pw.length < 8) throw new Error('Master password must be at least 8 characters.');
+        const salt = crypto.randomUUID();
+        set('master', { salt, hash: await hashPw(pw, salt) });
+        unlocked = true;
+        return status();
+      },
+      async unlock(pw) {
+        const m = get<{ salt: string; hash: string } | null>('master', null);
+        if (!m) throw new Error('Vault is not set up.');
+        if ((await hashPw(pw, m.salt)) !== m.hash) throw new Error('Incorrect master password.');
+        unlocked = true;
+        return status();
+      },
+      async lock() {
+        unlocked = false;
+        return status();
+      },
       async list() {
+        requireUnlocked();
         return get<VaultEntry[]>('vault', []);
+      },
+      async importMany(inputs) {
+        requireUnlocked();
+        const now = new Date().toISOString();
+        const added: VaultEntry[] = inputs.map((i) => ({ ...i, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+        set('vault', [...get<VaultEntry[]>('vault', []), ...added]);
+        return added;
       },
       async save(input) {
         if (!input.title.trim()) throw new Error('Title is required.');

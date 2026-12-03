@@ -39,10 +39,22 @@ export interface DeviceRegistration {
   registeredAt?: string;
 }
 
+export interface VaultStatus {
+  /** A master password has been set up for this device's vault. */
+  hasMaster: boolean;
+  unlocked: boolean;
+}
+
 export interface XecureApi {
   vault: {
+    status(): Promise<VaultStatus>;
+    /** First-time setup: create the master password (existing items, if any, are migrated). */
+    setup(masterPassword: string): Promise<VaultStatus>;
+    unlock(masterPassword: string): Promise<VaultStatus>;
+    lock(): Promise<VaultStatus>;
     list(): Promise<VaultEntry[]>;
     save(entry: VaultEntryInput): Promise<VaultEntry>;
+    importMany(entries: VaultEntryInput[]): Promise<VaultEntry[]>;
     remove(id: string): Promise<void>;
     setPinned(id: string, pinned: boolean): Promise<VaultEntry>;
     isEncrypted(): Promise<boolean>;

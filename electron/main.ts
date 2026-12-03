@@ -38,8 +38,13 @@ function createWindow() {
 }
 
 /* ---------- Password manager ---------- */
+ipcMain.handle('vault:status', () => vault.status());
+ipcMain.handle('vault:setup', (_e, pw: string) => vault.setup(pw));
+ipcMain.handle('vault:unlock', (_e, pw: string) => vault.unlock(pw));
+ipcMain.handle('vault:lock', () => vault.lock());
 ipcMain.handle('vault:list', () => vault.list());
 ipcMain.handle('vault:save', (_e, entry: VaultEntryInput) => vault.save(entry));
+ipcMain.handle('vault:importMany', (_e, entries: VaultEntryInput[]) => vault.importMany(entries));
 ipcMain.handle('vault:remove', (_e, id: string) => vault.remove(id));
 ipcMain.handle('vault:setPinned', (_e, id: string, pinned: boolean) => vault.setPinned(id, pinned));
 ipcMain.handle('vault:isEncrypted', () => isEncryptionAvailable());
