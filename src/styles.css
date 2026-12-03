@@ -474,7 +474,6 @@ textarea.input.masked { -webkit-text-security: disc; }
 .session-card.ending .session-bar span { background: #f59e0b; }
 .session-card.ending .session-hint { color: #b45309; font-weight: 500; }
 .pm-sidebar-foot .session-card { margin: 0 2px; }
-.empty-session { width: 240px; margin-top: 24px; text-align: left; }
 .lock-notice {
   display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; padding: 10px 12px; border-radius: 8px;
   background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 12px; line-height: 1.45;

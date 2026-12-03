@@ -187,6 +187,12 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
     if (confirmDiscard()) onLock();
   };
 
+  // The onboarding screen shows no timer, so watch for expiry here as well.
+  useEffect(() => {
+    const id = setTimeout(onExpired, Math.max(0, expiresAt - Date.now()));
+    return () => clearTimeout(id);
+  }, [expiresAt, onExpired]);
+
   const importDialog = importing && (
     <ImportDialog
       onClose={() => setImporting(false)}
@@ -249,9 +255,6 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
               <span className="choice-title">Import existing items</span>
               <span className="choice-text">From 1Password, Bitwarden, LastPass, Chrome and more (CSV or JSON).</span>
             </button>
-          </div>
-          <div className="empty-session">
-            <SessionTimer expiresAt={expiresAt} onExpired={onExpired} onLock={lock} />
           </div>
         </div>
         {importDialog}
