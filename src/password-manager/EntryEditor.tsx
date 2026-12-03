@@ -1,0 +1,272 @@
+import { useEffect, useState } from 'react';
+import { ChevronRight, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react';
+import type { CustomField, VaultEntry, VaultEntryInput } from '../../shared/types';
+import SecretField from './SecretField';
+
+export const emptyDraft = (): VaultEntryInput => ({
+  title: '',
+  username: '',
+  password: '',
+  secretKey: '',
+  websites: [],
+  note: '',
+  customFields: [],
+  tags: [],
+  pinned: false,
+});
+
+export const toDraft = (e: VaultEntry): VaultEntryInput => ({
+  id: e.id,
+  title: e.title,
+  username: e.username,
+  password: e.password,
+  secretKey: e.secretKey,
+  websites: [...e.websites],
+  note: e.note,
+  customFields: e.customFields.map((f) => ({ ...f })),
+  tags: [...e.tags],
+  pinned: e.pinned,
+});
+
+const uid = () => crypto.randomUUID();
+
+function generatePassword(length = 20): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+?';
+  const max = 256 - (256 % chars.length); // reject values that would bias the distribution
+  const out: string[] = [];
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
+      if (b < max && out.length < length) out.push(chars[b % chars.length]);
+    }
+  }
+  return out.join('');
+}
+
+interface Props {
+  draft: VaultEntryInput;
+  allTags: string[];
+  saving: boolean;
+  onChange(d: VaultEntryInput): void;
+  onSave(): void;
+  onCancel(): void;
+  onDelete?(): void;
+}
+
+export default function EntryEditor({ draft, allTags, saving, onChange, onSave, onCancel, onDelete }: Props) {
+  const isNew = !draft.id;
+  const hasExtras = draft.websites.length > 0 || draft.note || draft.customFields.length > 0;
+  const [showMore, setShowMore] = useState(Boolean(hasExtras));
+  const [tagInput, setTagInput] = useState('');
+  const [titleTouched, setTitleTouched] = useState(false);
+
+  // Re-evaluate when switching to a different entry.
+  useEffect(() => {
+    setShowMore(Boolean(hasExtras));
+    setTitleTouched(false);
+    setTagInput('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.id]);
+
+  const set = <K extends keyof VaultEntryInput>(k: K, v: VaultEntryInput[K]) => onChange({ ...draft, [k]: v });
+  const setField = (id: string, patch: Partial<CustomField>) =>
+    set('customFields', draft.customFields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+
+  const addTag = (raw: string) => {
+    const t = raw.trim().toLowerCase();
+    if (t && !draft.tags.includes(t)) set('tags', [...draft.tags, t]);
+    setTagInput('');
+  };
+
+  const titleError = titleTouched && !draft.title.trim();
+
+  return (
+    <form
+      className="editor"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setTitleTouched(true);
+        if (draft.title.trim()) onSave();
+      }}
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          setTitleTouched(true);
+          if (draft.title.trim()) onSave();
+        }
+      }}
+    >
+      <div className="editor-head">
+        <h3>{isNew ? 'New item' : 'Edit item'}</h3>
+        <div className="editor-head-actions">
+          <button
+            type="button"
+            className={`icon-btn star ${draft.pinned ? 'on' : ''}`}
+            title={draft.pinned ? 'Unpin' : 'Pin to favourites'}
+            aria-pressed={draft.pinned}
+            onClick={() => set('pinned', !draft.pinned)}
+          >
+            <Star size={16} />
+          </button>
+          {onDelete && (
+            <button type="button" className="icon-btn danger" title="Delete" aria-label="Delete" onClick={onDelete}>
+              <Trash2 size={16} />
+            </button>
+          )}
+          <button type="button" className="icon-btn" title="Close" aria-label="Close" onClick={onCancel}>
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div className="editor-body">
+        <label className="field-label" htmlFor="pm-title">
+          Title <span className="req">*</span>
+        </label>
+        <input
+          id="pm-title"
+          className={`input ${titleError ? 'invalid' : ''}`}
+          value={draft.title}
+          onChange={(e) => set('title', e.target.value)}
+          onBlur={() => setTitleTouched(true)}
+          placeholder="e.g. Redis password"
+          autoFocus={isNew}
+        />
+        {titleError && <p className="field-error">Title is required.</p>}
+
+        <label className="field-label" htmlFor="pm-user">Username / Key name</label>
+        <input id="pm-user" className="input" value={draft.username} onChange={(e) => set('username', e.target.value)} placeholder="e.g. admin" autoComplete="off" />
+
+        <label className="field-label" htmlFor="pm-pass">Password</label>
+        <SecretField
+          id="pm-pass"
+          value={draft.password}
+          onChange={(v) => set('password', v)}
+          placeholder="••••••••"
+          extra={
+            <button type="button" className="icon-btn" title="Generate strong password" aria-label="Generate password" onClick={() => set('password', generatePassword())}>
+              <RefreshCw size={16} />
+            </button>
+          }
+        />
+
+        <label className="field-label" htmlFor="pm-secret">Secret key</label>
+        <SecretField
+          id="pm-secret"
+          multiline
+          value={draft.secretKey}
+          onChange={(v) => set('secretKey', v)}
+          placeholder="API token, SSH private key, certificate…"
+        />
+
+        <button type="button" className={`disclosure ${showMore ? 'open' : ''}`} onClick={() => setShowMore((s) => !s)} aria-expanded={showMore}>
+          <ChevronRight size={16} /> Additional options
+        </button>
+
+        {showMore && (
+          <div className="more">
+            <div className="field-label row-between">
+              <span>Website(s)</span>
+              <button type="button" className="link-btn small" onClick={() => set('websites', [...draft.websites, 'https://'])}>
+                <Plus size={14} /> Add website
+              </button>
+            </div>
+            {draft.websites.length === 0 && <p className="muted small">No websites.</p>}
+            {draft.websites.map((w, i) => (
+              <div className="input-row" key={i}>
+                <input
+                  className="input"
+                  value={w}
+                  aria-label={`Website ${i + 1}`}
+                  onChange={(e) => set('websites', draft.websites.map((x, j) => (j === i ? e.target.value : x)))}
+                  placeholder="https://"
+                />
+                <button type="button" className="icon-btn" aria-label="Remove website" onClick={() => set('websites', draft.websites.filter((_, j) => j !== i))}>
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+
+            <label className="field-label" htmlFor="pm-note">Note</label>
+            <textarea id="pm-note" className="input" rows={3} value={draft.note} onChange={(e) => set('note', e.target.value)} placeholder="Anything worth remembering" />
+
+            <div className="field-label row-between">
+              <span>Custom fields</span>
+              <button
+                type="button"
+                className="link-btn small"
+                onClick={() => set('customFields', [...draft.customFields, { id: uid(), name: '', value: '', hidden: false }])}
+              >
+                <Plus size={14} /> Add field
+              </button>
+            </div>
+            {draft.customFields.length === 0 && <p className="muted small">No custom fields.</p>}
+            {draft.customFields.map((f) => (
+              <div className="custom-row" key={f.id}>
+                <input className="input" value={f.name} onChange={(e) => setField(f.id, { name: e.target.value })} placeholder="Name" aria-label="Field name" />
+                <input
+                  className="input mono"
+                  type={f.hidden ? 'password' : 'text'}
+                  value={f.value}
+                  onChange={(e) => setField(f.id, { value: e.target.value })}
+                  placeholder="Value"
+                  aria-label="Field value"
+                  autoComplete="off"
+                />
+                <label className="check" title="Hide value">
+                  <input type="checkbox" checked={f.hidden} onChange={(e) => setField(f.id, { hidden: e.target.checked })} /> Hide
+                </label>
+                <button type="button" className="icon-btn" aria-label="Remove field" onClick={() => set('customFields', draft.customFields.filter((x) => x.id !== f.id))}>
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <label className="field-label" htmlFor="pm-tag">Tags</label>
+        <div className="tag-editor">
+          {draft.tags.map((t) => (
+            <span className="chip" key={t}>
+              {t}
+              <button type="button" aria-label={`Remove tag ${t}`} onClick={() => set('tags', draft.tags.filter((x) => x !== t))}>
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+          <input
+            id="pm-tag"
+            className="tag-input"
+            list="pm-tag-options"
+            value={tagInput}
+            onChange={(e) => setTagInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ',') {
+                e.preventDefault();
+                addTag(tagInput);
+              } else if (e.key === 'Backspace' && !tagInput && draft.tags.length) {
+                set('tags', draft.tags.slice(0, -1));
+              }
+            }}
+            onBlur={() => tagInput && addTag(tagInput)}
+            placeholder={draft.tags.length ? '' : 'prod, db…'}
+          />
+          <datalist id="pm-tag-options">
+            {allTags.filter((t) => !draft.tags.includes(t)).map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+          <button type="button" className="icon-btn" aria-label="Add tag" onClick={() => addTag(tagInput)}>
+            <Plus size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div className="editor-foot">
+        <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          {saving ? 'Saving…' : isNew ? 'Save' : 'Update'}
+        </button>
+      </div>
+    </form>
+  );
+}
