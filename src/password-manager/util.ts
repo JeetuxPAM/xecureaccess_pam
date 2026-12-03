@@ -1,22 +1,5 @@
 import type { VaultEntry } from '../../shared/types';
 
-const AVATAR_COLORS = [
-  ['#e8efff', '#3256d6'],
-  ['#e6f6ee', '#1f8a52'],
-  ['#fff1e6', '#c25e12'],
-  ['#f3ecff', '#7246c9'],
-  ['#e6f5f8', '#137a8f'],
-  ['#fdeaf1', '#b8336a'],
-];
-
-/** Stable soft background / foreground pair for an item's avatar. */
-export function avatarColors(seed: string): { background: string; color: string } {
-  let h = 0;
-  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const [background, color] = AVATAR_COLORS[h % AVATAR_COLORS.length];
-  return { background, color };
-}
-
 export type Strength = 'weak' | 'fair' | 'strong';
 
 export function passwordStrength(pw: string): Strength | null {

@@ -5,7 +5,8 @@ import { api, isElectron } from '../api';
 import { errorText, useToast } from '../components/Toast';
 import EntryEditor, { emptyDraft, toDraft } from './EntryEditor';
 import ItemDetail from './ItemDetail';
-import { avatarColors, dateGroup, passwordStrength, reusedIds } from './util';
+import ItemIcon from './ItemIcon';
+import { dateGroup, passwordStrength, reusedIds } from './util';
 
 /** Sidebar selection: a fixed view or a tag. */
 type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'health' } | { kind: 'tag'; tag: string };
@@ -178,6 +179,7 @@ export default function PasswordManager() {
           <Plus size={16} /> New item
         </button>
 
+        <div className="nav-heading">My Vault</div>
         <nav className="nav-group">
           {navItem({ kind: 'all' }, <Layers size={16} />, 'All items', entries.length)}
           {navItem({ kind: 'favorites' }, <Star size={16} />, 'Favorites', entries.filter((e) => e.pinned).length)}
@@ -246,9 +248,7 @@ export default function PasswordManager() {
                   onClick={() => select(e.id)}
                   onKeyDown={(k) => k.key === 'Enter' && select(e.id)}
                 >
-                  <span className="avatar" style={avatarColors(e.title)}>
-                    {e.title.charAt(0).toUpperCase()}
-                  </span>
+                  <ItemIcon entry={e} />
                   <span className="pm-item-text">
                     <span className="pm-item-title">{e.title}</span>
                     <span className="pm-item-sub">{e.username || e.websites[0] || (e.secretKey ? 'Secret key' : '—')}</span>

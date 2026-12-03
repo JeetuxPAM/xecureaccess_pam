@@ -20,7 +20,8 @@ import {
 import type { VaultEntry } from '../../shared/types';
 import { api } from '../api';
 import { errorText, useToast } from '../components/Toast';
-import { avatarColors, formatDateTime, passwordStrength } from './util';
+import ItemIcon from './ItemIcon';
+import { formatDateTime, passwordStrength } from './util';
 
 interface Props {
   entry: VaultEntry;
@@ -42,33 +43,25 @@ export default function ItemDetail({ entry, reused, onEdit, onDelete, onTogglePi
   return (
     <div className="detail">
       <header className="detail-head">
-        <div className="avatar lg" style={avatarColors(entry.title)}>
-          {entry.title.charAt(0).toUpperCase()}
-        </div>
+        <ItemIcon entry={entry} size="lg" />
         <div className="detail-title">
           <h2>{entry.title}</h2>
-          {entry.tags.length > 0 && (
-            <div className="detail-tags">
-              {entry.tags.map((t) => (
-                <span className="chip small" key={t}>{t}</span>
-              ))}
-            </div>
-          )}
+          <p className="detail-sub">{entry.username || entry.websites[0] || 'Vault item'}</p>
         </div>
-        <div className="detail-actions">
+        <div className="action-group" role="toolbar" aria-label="Item actions">
           <button
             className={`icon-btn star ${entry.pinned ? 'on' : ''}`}
             title={entry.pinned ? 'Remove from favorites' : 'Add to favorites'}
             aria-label={entry.pinned ? 'Remove from favorites' : 'Add to favorites'}
             onClick={onTogglePin}
           >
-            <Star size={17} />
+            <Star size={16} />
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={onEdit}>
-            <Pencil size={14} /> Edit
+          <button className="icon-btn" title="Edit" aria-label="Edit item" onClick={onEdit}>
+            <Pencil size={16} />
           </button>
           <button className="icon-btn danger" title="Delete" aria-label="Delete item" onClick={onDelete}>
-            <Trash2 size={17} />
+            <Trash2 size={16} />
           </button>
         </div>
       </header>
@@ -76,17 +69,17 @@ export default function ItemDetail({ entry, reused, onEdit, onDelete, onTogglePi
       <div className="detail-body">
         {issue && (
           <section className="detail-card notice">
-            <AlertTriangle size={18} />
+            <AlertTriangle size={16} />
             <div>
               <strong>{issue.title}</strong>
               <p>{issue.text}</p>
             </div>
-            <button className="btn btn-ghost btn-sm" onClick={onEdit}>Change</button>
+            <button className="btn btn-ghost btn-sm" onClick={onEdit}>Change password</button>
           </section>
         )}
 
         {(entry.username || entry.password || entry.secretKey) && (
-          <section className="detail-card">
+          <Section label="Credentials">
             {entry.username && <Row icon={<User size={16} />} label="Username / Key name" value={entry.username} />}
             {entry.password && (
               <Row
@@ -98,44 +91,62 @@ export default function ItemDetail({ entry, reused, onEdit, onDelete, onTogglePi
               />
             )}
             {entry.secretKey && <Row icon={<Lock size={16} />} label="Secret key" value={entry.secretKey} secret multiline />}
-          </section>
+          </Section>
         )}
 
         {entry.websites.length > 0 && (
-          <section className="detail-card">
+          <Section label={entry.websites.length > 1 ? 'Websites' : 'Website'}>
             {entry.websites.map((w, i) => (
-              <Row
-                key={i}
-                icon={<Globe size={16} />}
-                label={entry.websites.length > 1 ? `Website ${i + 1}` : 'Website'}
-                value={w}
-                link={/^https?:\/\//i.test(w) ? w : undefined}
-              />
+              <Row key={i} icon={<Globe size={16} />} label="URL" value={w} link={/^https?:\/\//i.test(w) ? w : undefined} />
             ))}
-          </section>
+          </Section>
         )}
 
         {entry.customFields.length > 0 && (
-          <section className="detail-card">
+          <Section label="Custom fields">
             {entry.customFields.map((f) => (
               <Row key={f.id} icon={<ListPlus size={16} />} label={f.name || 'Field'} value={f.value} secret={f.hidden} />
             ))}
-          </section>
+          </Section>
         )}
 
         {entry.note && (
-          <section className="detail-card">
-            <Row icon={<FileText size={16} />} label="Note" value={entry.note} multiline plain />
-          </section>
+          <Section label="Note">
+            <Row icon={<FileText size={16} />} label="Note" value={entry.note} multiline plain hideLabel />
+          </Section>
         )}
 
-        <section className="detail-card meta">
-          <MetaRow icon={<Pencil size={15} />} label="Last modified" value={formatDateTime(entry.updatedAt)} />
-          <MetaRow icon={<CalendarPlus size={15} />} label="Created" value={formatDateTime(entry.createdAt)} />
-          {entry.tags.length === 0 && <MetaRow icon={<Tag size={15} />} label="Tags" value="None" />}
-        </section>
+        {entry.tags.length > 0 && (
+          <Section label="Tags" bare>
+            <div className="detail-tags">
+              {entry.tags.map((t) => (
+                <span className="chip" key={t}>
+                  <Tag size={11} /> {t}
+                </span>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        <footer className="detail-meta">
+          <span>
+            <Pencil size={12} /> Modified {formatDateTime(entry.updatedAt)}
+          </span>
+          <span>
+            <CalendarPlus size={12} /> Created {formatDateTime(entry.createdAt)}
+          </span>
+        </footer>
       </div>
     </div>
+  );
+}
+
+function Section({ label, children, bare }: { label: string; children: ReactNode; bare?: boolean }) {
+  return (
+    <section className="detail-section">
+      <h4 className="section-label">{label}</h4>
+      {bare ? children : <div className="detail-card">{children}</div>}
+    </section>
   );
 }
 
@@ -147,6 +158,7 @@ function Row(props: {
   multiline?: boolean;
   /** No copy button, wraps text (for notes). */
   plain?: boolean;
+  hideLabel?: boolean;
   link?: string;
   badge?: ReactNode;
 }) {
@@ -172,7 +184,7 @@ function Row(props: {
     <div className="row">
       <span className="row-icon">{props.icon}</span>
       <div className="row-main">
-        <span className="row-label">{props.label}</span>
+        {!props.hideLabel && <span className="row-label">{props.label}</span>}
         {masked ? (
           <span className="row-value masked-dots">{'•'.repeat(Math.min(props.value.length, 16))}</span>
         ) : props.link ? (
@@ -180,7 +192,7 @@ function Row(props: {
             {props.value} <ExternalLink size={12} />
           </a>
         ) : (
-          <span className={`row-value ${props.multiline ? 'pre' : ''} ${props.secret || props.multiline ? 'mono' : ''} ${props.plain ? 'plain' : ''}`}>
+          <span className={`row-value ${props.multiline ? 'pre' : ''} ${props.secret || (props.multiline && !props.plain) ? 'mono' : ''} ${props.plain ? 'plain' : ''}`}>
             {props.value}
           </span>
         )}
@@ -196,18 +208,6 @@ function Row(props: {
           <Copy size={16} />
         </button>
       )}
-    </div>
-  );
-}
-
-function MetaRow({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  return (
-    <div className="row compact">
-      <span className="row-icon">{icon}</span>
-      <div className="row-main">
-        <span className="row-label">{label}</span>
-        <span className="row-value muted">{value}</span>
-      </div>
     </div>
   );
 }
