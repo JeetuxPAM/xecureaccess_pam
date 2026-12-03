@@ -6,7 +6,7 @@ Desktop client (Electron + React + TypeScript) for the XecureAccess PAM platform
 | --- | --- |
 | **Protocol** | Thick-client tools per protocol (RDP, SSH, Postgres, Oracle, MSSQL, MySQL, MongoDB). Configure / re-configure each client's executable path and launch arguments. |
 | **Web Apps** | Register this device with a PAM server (server URL + secret key). |
-| **Password Manager** | Local vault for passwords, API tokens, SSH keys, etc. Pinned/Favourites and All views, search, tag filter, pin, delete, and an editor with title (required), username/key name, masked password and multi-line secret key (show / copy / generate), websites, note, custom fields (with hide), and tags. |
+| **Password Manager** | Three-pane vault (sidebar · list · detail): All items, Favorites, Needs attention (weak/reused passwords) and per-tag views; search; sort by recent or name; read-only detail view with reveal/copy and an Edit mode for title (required), username/key name, password (generator), multi-line secret key, websites, note, custom fields (with hide) and tags. |
 
 ## Security model
 

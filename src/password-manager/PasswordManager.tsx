@@ -1,27 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyRound, Layers, Plus, Search, ShieldAlert, Star, Trash2 } from 'lucide-react';
+import { ArrowDownAZ, Clock, KeyRound, Layers, Plus, Search, ShieldAlert, ShieldCheck, Star, Tag } from 'lucide-react';
 import type { VaultEntry, VaultEntryInput } from '../../shared/types';
 import { api, isElectron } from '../api';
 import { errorText, useToast } from '../components/Toast';
 import EntryEditor, { emptyDraft, toDraft } from './EntryEditor';
+import ItemDetail from './ItemDetail';
+import { avatarColors, dateGroup, passwordStrength, reusedIds } from './util';
 
-type View = 'pinned' | 'all';
-
-const byPinnedThenTitle = (a: VaultEntry, b: VaultEntry) =>
-  Number(b.pinned) - Number(a.pinned) || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
+/** Sidebar selection: a fixed view or a tag. */
+type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'health' } | { kind: 'tag'; tag: string };
+type Sort = 'recent' | 'name';
+type Mode = 'view' | 'edit' | 'new';
 
 export default function PasswordManager() {
   const toast = useToast();
   const [entries, setEntries] = useState<VaultEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<View>('all');
+  const [encrypted, setEncrypted] = useState(true);
+
+  const [view, setView] = useState<View>({ kind: 'all' });
   const [query, setQuery] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
+  const [sort, setSort] = useState<Sort>('recent');
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('view');
   const [draft, setDraft] = useState<VaultEntryInput | null>(null);
   const [baseline, setBaseline] = useState('');
   const [saving, setSaving] = useState(false);
-  const [encrypted, setEncrypted] = useState(true);
 
   useEffect(() => {
     Promise.all([api.vault.list(), api.vault.isEncrypted()])
@@ -33,28 +38,25 @@ export default function PasswordManager() {
       .finally(() => setLoading(false));
   }, [toast]);
 
-  const dirty = draft !== null && JSON.stringify(draft) !== baseline;
-
-  /** Ask before discarding unsaved edits. Returns true when it is OK to proceed. */
-  const confirmDiscard = useCallback(
-    () => !dirty || window.confirm('You have unsaved changes. Discard them?'),
-    [dirty],
-  );
-
-  const openDraft = (d: VaultEntryInput | null, id: string | null) => {
-    setDraft(d);
-    setBaseline(d ? JSON.stringify(d) : '');
-    setSelectedId(id);
-  };
-
-  const allTags = useMemo(() => [...new Set(entries.flatMap((e) => e.tags))].sort(), [entries]);
-  const pinnedCount = entries.filter((e) => e.pinned).length;
+  /* ---------- derived ---------- */
+  const reused = useMemo(() => reusedIds(entries), [entries]);
+  const atRisk = useCallback((e: VaultEntry) => passwordStrength(e.password) === 'weak' || reused.has(e.id), [reused]);
+  const tagCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    entries.forEach((e) => e.tags.forEach((t) => m.set(t, (m.get(t) ?? 0) + 1)));
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [entries]);
+  const allTags = tagCounts.map(([t]) => t);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return entries
-      .filter((e) => (view === 'pinned' ? e.pinned : true))
-      .filter((e) => (tagFilter ? e.tags.includes(tagFilter) : true))
+      .filter((e) => {
+        if (view.kind === 'favorites') return e.pinned;
+        if (view.kind === 'health') return atRisk(e);
+        if (view.kind === 'tag') return e.tags.includes(view.tag);
+        return true;
+      })
       .filter(
         (e) =>
           !q ||
@@ -63,8 +65,47 @@ export default function PasswordManager() {
           e.tags.some((t) => t.includes(q)) ||
           e.websites.some((w) => w.toLowerCase().includes(q)),
       )
-      .sort(byPinnedThenTitle);
-  }, [entries, view, tagFilter, query]);
+      .sort((a, b) =>
+        sort === 'name'
+          ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
+          : b.updatedAt.localeCompare(a.updatedAt),
+      );
+  }, [entries, view, query, sort, atRisk]);
+
+  const groups = useMemo(() => {
+    const out: { label: string; items: VaultEntry[] }[] = [];
+    for (const e of visible) {
+      const label = sort === 'recent' ? dateGroup(e.updatedAt) : e.title.charAt(0).toUpperCase();
+      const last = out[out.length - 1];
+      if (last?.label === label) last.items.push(e);
+      else out.push({ label, items: [e] });
+    }
+    return out;
+  }, [visible, sort]);
+
+  const selected = entries.find((e) => e.id === selectedId) ?? null;
+
+  /* ---------- editing helpers ---------- */
+  const dirty = draft !== null && JSON.stringify(draft) !== baseline;
+  const confirmDiscard = useCallback(() => !dirty || window.confirm('You have unsaved changes. Discard them?'), [dirty]);
+
+  const startEdit = (d: VaultEntryInput, m: Mode) => {
+    setDraft(d);
+    setBaseline(JSON.stringify(d));
+    setMode(m);
+  };
+  const stopEdit = () => {
+    setDraft(null);
+    setBaseline('');
+    setMode('view');
+  };
+
+  const select = (id: string) => {
+    if (id === selectedId && mode === 'view') return;
+    if (!confirmDiscard()) return;
+    stopEdit();
+    setSelectedId(id);
+  };
 
   const upsert = (saved: VaultEntry) =>
     setEntries((list) => (list.some((e) => e.id === saved.id) ? list.map((e) => (e.id === saved.id ? saved : e)) : [...list, saved]));
@@ -75,8 +116,9 @@ export default function PasswordManager() {
     try {
       const saved = await api.vault.save(draft);
       upsert(saved);
-      openDraft(toDraft(saved), saved.id);
-      toast(draft.id ? 'Item updated' : 'Item saved', 'success');
+      setSelectedId(saved.id);
+      stopEdit();
+      toast(mode === 'new' ? 'Item created' : 'Item updated', 'success');
     } catch (e) {
       toast(errorText(e), 'error');
     } finally {
@@ -89,7 +131,10 @@ export default function PasswordManager() {
     try {
       await api.vault.remove(entry.id);
       setEntries((list) => list.filter((e) => e.id !== entry.id));
-      if (selectedId === entry.id) openDraft(null, null);
+      if (selectedId === entry.id) {
+        stopEdit();
+        setSelectedId(null);
+      }
       toast('Item deleted', 'success');
     } catch (e) {
       toast(errorText(e), 'error');
@@ -98,149 +143,164 @@ export default function PasswordManager() {
 
   const togglePin = async (entry: VaultEntry) => {
     try {
-      const saved = await api.vault.setPinned(entry.id, !entry.pinned);
-      upsert(saved);
-      // Keep an open editor for this entry in sync without marking it dirty.
-      if (selectedId === entry.id && draft) {
-        const next = { ...draft, pinned: saved.pinned };
-        setDraft(next);
-        setBaseline(JSON.stringify({ ...JSON.parse(baseline), pinned: saved.pinned }));
-      }
+      upsert(await api.vault.setPinned(entry.id, !entry.pinned));
     } catch (e) {
       toast(errorText(e), 'error');
     }
   };
 
-  const selected = entries.find((e) => e.id === selectedId);
+  const isActive = (v: View) =>
+    v.kind === view.kind && (v.kind !== 'tag' || (view.kind === 'tag' && view.tag === v.tag));
+
+  const navItem = (v: View, icon: React.ReactNode, label: string, count: number, key = label) => (
+    <button key={key} className={`nav-item ${isActive(v) ? 'active' : ''}`} onClick={() => setView(v)}>
+      {icon}
+      <span className="nav-label">{label}</span>
+      <span className="nav-count">{count}</span>
+    </button>
+  );
+
+  const viewTitle =
+    view.kind === 'all' ? 'All items' : view.kind === 'favorites' ? 'Favorites' : view.kind === 'health' ? 'Needs attention' : `#${view.tag}`;
 
   return (
-    <div className="page pm-page">
-      <div className="pm-header">
-        <h1 className="page-title">Password Manager</h1>
+    <div className="pm">
+      {/* ---------- Sidebar ---------- */}
+      <aside className="pm-sidebar">
         <button
-          className="btn btn-primary"
+          className="btn btn-primary btn-block"
           onClick={() => {
-            if (confirmDiscard()) openDraft(emptyDraft(), null);
+            if (!confirmDiscard()) return;
+            setSelectedId(null);
+            startEdit(emptyDraft(), 'new');
           }}
         >
           <Plus size={16} /> New item
         </button>
-      </div>
 
-      {!encrypted && (
-        <div className="alert alert-amber">
-          <ShieldAlert size={16} />
-          {isElectron
-            ? 'OS-level encryption is unavailable on this device. Items cannot be saved securely.'
-            : 'Browser preview mode: items are kept in this browser’s local storage, unencrypted. Use the desktop app for real secrets.'}
+        <nav className="nav-group">
+          {navItem({ kind: 'all' }, <Layers size={16} />, 'All items', entries.length)}
+          {navItem({ kind: 'favorites' }, <Star size={16} />, 'Favorites', entries.filter((e) => e.pinned).length)}
+          {navItem({ kind: 'health' }, <ShieldAlert size={16} />, 'Needs attention', entries.filter(atRisk).length)}
+        </nav>
+
+        <div className="nav-heading">Tags</div>
+        <nav className="nav-group">
+          {tagCounts.length === 0 && <p className="nav-empty">Tags you add to items show up here.</p>}
+          {tagCounts.map(([t, n]) => navItem({ kind: 'tag', tag: t }, <Tag size={15} />, t, n, `tag:${t}`))}
+        </nav>
+
+        <div className="pm-sidebar-foot">
+          {encrypted ? (
+            <span className="secure-note">
+              <ShieldCheck size={14} /> Encrypted on this device
+            </span>
+          ) : (
+            <span className="secure-note warn">
+              <ShieldAlert size={14} /> {isElectron ? 'Encryption unavailable' : 'Preview mode · not encrypted'}
+            </span>
+          )}
         </div>
-      )}
+      </aside>
 
-      <div className={`pm-layout ${draft ? 'with-editor' : ''}`}>
-        <aside className="pm-nav">
-          <button className={`pm-nav-item ${view === 'pinned' ? 'active' : ''}`} onClick={() => setView('pinned')}>
-            <Star size={16} /> <span>Pinned / Favourites</span> <span className="count">{pinnedCount}</span>
-          </button>
-          <button className={`pm-nav-item ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}>
-            <Layers size={16} /> <span>All items</span> <span className="count">{entries.length}</span>
-          </button>
-        </aside>
-
-        <section className="pm-list-wrap card">
-          <div className="pm-toolbar">
-            <div className="input-icon grow">
-              <Search size={14} />
-              <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, username, tag or website" aria-label="Search" />
-            </div>
-            <select className="input select" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} aria-label="Filter by tag">
-              <option value="">All tags</option>
-              {allTags.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
+      {/* ---------- List ---------- */}
+      <section className="pm-list-pane">
+        <div className="pm-search">
+          <div className="input-icon">
+            <Search size={15} />
+            <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search items…" aria-label="Search items" />
           </div>
+        </div>
+        <div className="pm-list-head">
+          <span className="pm-list-title">
+            {viewTitle} <span className="muted">({visible.length})</span>
+          </span>
+          <button
+            className="btn btn-text btn-sm"
+            title="Change sort order"
+            onClick={() => setSort((s) => (s === 'recent' ? 'name' : 'recent'))}
+          >
+            {sort === 'recent' ? <Clock size={14} /> : <ArrowDownAZ size={14} />}
+            {sort === 'recent' ? 'Recent' : 'Name'}
+          </button>
+        </div>
 
-          <ul className="pm-list" role="listbox" aria-label="Vault items">
-            {loading && <li className="pm-empty">Loading…</li>}
-            {!loading && visible.length === 0 && (
-              <li className="pm-empty">
-                <KeyRound size={28} strokeWidth={1.4} />
-                {entries.length === 0 ? (
-                  <>
-                    <p>Your vault is empty.</p>
-                    <button className="btn btn-ghost" onClick={() => openDraft(emptyDraft(), null)}>
-                      <Plus size={16} /> Add your first item
-                    </button>
-                  </>
-                ) : (
-                  <p>No items match.</p>
-                )}
-              </li>
+        <div className="pm-list" role="listbox" aria-label="Vault items">
+          {loading && <p className="pm-empty">Loading…</p>}
+          {!loading && visible.length === 0 && (
+            <div className="pm-empty">
+              <KeyRound size={26} strokeWidth={1.5} />
+              <p>{entries.length === 0 ? 'No items yet' : query ? 'No items match your search' : 'Nothing here'}</p>
+            </div>
+          )}
+          {groups.map((g) => (
+            <div key={g.label}>
+              <div className="pm-group">{g.label}</div>
+              {g.items.map((e) => (
+                <div
+                  key={e.id}
+                  role="option"
+                  tabIndex={0}
+                  aria-selected={e.id === selectedId}
+                  className={`pm-item ${e.id === selectedId ? 'selected' : ''}`}
+                  onClick={() => select(e.id)}
+                  onKeyDown={(k) => k.key === 'Enter' && select(e.id)}
+                >
+                  <span className="avatar" style={avatarColors(e.title)}>
+                    {e.title.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="pm-item-text">
+                    <span className="pm-item-title">{e.title}</span>
+                    <span className="pm-item-sub">{e.username || e.websites[0] || (e.secretKey ? 'Secret key' : '—')}</span>
+                  </span>
+                  {atRisk(e) && <ShieldAlert size={14} className="risk" aria-label="Needs attention" />}
+                  {e.pinned && <Star size={13} className="fav" aria-label="Favorite" />}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------- Detail / editor ---------- */}
+      <section className="pm-detail-pane">
+        {draft ? (
+          <EntryEditor
+            draft={draft}
+            allTags={allTags}
+            saving={saving}
+            onChange={setDraft}
+            onSave={save}
+            onCancel={() => confirmDiscard() && stopEdit()}
+            onDelete={mode === 'edit' && selected ? () => void remove(selected) : undefined}
+          />
+        ) : selected ? (
+          <ItemDetail
+            entry={selected}
+            reused={reused.has(selected.id)}
+            onEdit={() => startEdit(toDraft(selected), 'edit')}
+            onDelete={() => void remove(selected)}
+            onTogglePin={() => void togglePin(selected)}
+          />
+        ) : (
+          <div className="pm-placeholder">
+            <div className="pm-placeholder-icon">
+              <KeyRound size={28} strokeWidth={1.5} />
+            </div>
+            <h3>{entries.length === 0 ? 'Your vault is empty' : 'Select an item'}</h3>
+            <p className="muted">
+              {entries.length === 0
+                ? 'Store passwords, API tokens and SSH keys securely on this device.'
+                : 'Choose an item from the list to see its details.'}
+            </p>
+            {entries.length === 0 && (
+              <button className="btn btn-primary" onClick={() => startEdit(emptyDraft(), 'new')}>
+                <Plus size={16} /> Create your first item
+              </button>
             )}
-            {visible.map((e) => (
-              <li
-                key={e.id}
-                role="option"
-                aria-selected={e.id === selectedId}
-                className={`pm-row ${e.id === selectedId ? 'selected' : ''}`}
-                tabIndex={0}
-                onClick={() => {
-                  if (e.id !== selectedId && confirmDiscard()) openDraft(toDraft(e), e.id);
-                }}
-                onKeyDown={(k) => {
-                  if (k.key === 'Enter' && e.id !== selectedId && confirmDiscard()) openDraft(toDraft(e), e.id);
-                }}
-              >
-                <button
-                  className={`icon-btn star ${e.pinned ? 'on' : ''}`}
-                  title={e.pinned ? 'Unpin' : 'Pin'}
-                  aria-label={e.pinned ? `Unpin ${e.title}` : `Pin ${e.title}`}
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    void togglePin(e);
-                  }}
-                >
-                  <Star size={15} />
-                </button>
-                <div className="pm-row-main">
-                  <span className="pm-row-title">{e.title}</span>
-                  {e.username && <span className="muted small">{e.username}</span>}
-                </div>
-                <div className="pm-row-tags">
-                  {e.tags.map((t) => (
-                    <span key={t} className="chip small">{t}</span>
-                  ))}
-                </div>
-                <button
-                  className="btn btn-danger-ghost"
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    void remove(e);
-                  }}
-                >
-                  <Trash2 size={14} /> Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {draft && (
-          <section className="pm-editor card">
-            <EntryEditor
-              draft={draft}
-              allTags={allTags}
-              saving={saving}
-              onChange={setDraft}
-              onSave={save}
-              onCancel={() => {
-                if (confirmDiscard()) openDraft(null, null);
-              }}
-              onDelete={selected ? () => void remove(selected) : undefined}
-            />
-          </section>
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }
