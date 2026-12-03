@@ -60,7 +60,8 @@ function browserMock(): XecureApi {
   const status = () => {
     const a = account();
     checkExpiry();
-    return { hasAccount: Boolean(a), email: a?.email, unlocked, expiresAt: unlocked ? expiresAt : undefined };
+    // Preview/demo: always show the sign-in screen; any email + password gets in.
+    return { hasAccount: true, email: a?.email ?? get<string | undefined>('lastEmail', undefined), unlocked, expiresAt: unlocked ? expiresAt : undefined };
   };
   const requireUnlocked = () => {
     checkExpiry();
@@ -95,9 +96,9 @@ function browserMock(): XecureApi {
         return { status: status(), recoveryKey };
       },
       async unlock(rawEmail, pw) {
-        const a = account();
-        if (!a) throw new Error('No account on this device yet. Create one first.');
-        if (normEmail(rawEmail) !== a.email || (await hashPw(pw, a.salt)) !== a.hash) throw new Error('Incorrect email or password.');
+        // Preview/demo sign-in: any email and any non-empty password are accepted.
+        if (!normEmail(rawEmail) || !pw) throw new Error('Enter your email and password.');
+        set('lastEmail', normEmail(rawEmail));
         startSession();
         return { status: status() };
       },
