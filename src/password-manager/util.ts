@@ -1,4 +1,3 @@
-import type { VaultEntry } from '../../shared/types';
 
 export type Strength = 'weak' | 'fair' | 'strong';
 
@@ -8,13 +7,6 @@ export function passwordStrength(pw: string): Strength | null {
   if (pw.length < 10 || classes < 2) return 'weak';
   if (pw.length >= 14 && classes >= 3) return 'strong';
   return 'fair';
-}
-
-/** Ids of entries whose (non-empty) password is shared with another entry. */
-export function reusedIds(entries: VaultEntry[]): Set<string> {
-  const byPw = new Map<string, string[]>();
-  for (const e of entries) if (e.password) byPw.set(e.password, [...(byPw.get(e.password) ?? []), e.id]);
-  return new Set([...byPw.values()].filter((ids) => ids.length > 1).flat());
 }
 
 export function dateGroup(iso: string, now = new Date()): string {

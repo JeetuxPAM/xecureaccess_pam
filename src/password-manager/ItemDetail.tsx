@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import {
-  AlertTriangle,
   CalendarPlus,
   Copy,
   ExternalLink,
@@ -25,20 +24,13 @@ import { formatDateTime, passwordStrength } from './util';
 
 interface Props {
   entry: VaultEntry;
-  reused: boolean;
   onEdit(): void;
   onDelete(): void;
   onTogglePin(): void;
 }
 
-export default function ItemDetail({ entry, reused, onEdit, onDelete, onTogglePin }: Props) {
+export default function ItemDetail({ entry, onEdit, onDelete, onTogglePin }: Props) {
   const strength = passwordStrength(entry.password);
-  const issue =
-    strength === 'weak'
-      ? { title: 'Weak password', text: 'This password is easy to guess. Change it at the service and update this item.' }
-      : reused
-        ? { title: 'Reused password', text: 'Another item in this vault uses the same password. Use a unique password for each account.' }
-        : null;
 
   return (
     <div className="detail">
@@ -67,17 +59,6 @@ export default function ItemDetail({ entry, reused, onEdit, onDelete, onTogglePi
       </header>
 
       <div className="detail-body">
-        {issue && (
-          <section className="detail-card notice">
-            <AlertTriangle size={16} />
-            <div>
-              <strong>{issue.title}</strong>
-              <p>{issue.text}</p>
-            </div>
-            <button className="btn btn-ghost btn-sm" onClick={onEdit}>Change password</button>
-          </section>
-        )}
-
         {(entry.username || entry.password || entry.secretKey) && (
           <Section label="Credentials">
             {entry.username && <Row icon={<User size={16} />} label="Username / Key name" value={entry.username} />}

@@ -8,7 +8,7 @@ import ImportDialog from './ImportDialog';
 import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
 import LockScreen from './LockScreen';
-import { dateGroup, reusedIds } from './util';
+import { dateGroup } from './util';
 
 /**
  * Password Manager tab. Always opens locked: the user must enter the master password
@@ -71,7 +71,6 @@ function Vault({ onLock }: { onLock(): void }) {
   }, [toast]);
 
   /* ---------- derived ---------- */
-  const reused = useMemo(() => reusedIds(entries), [entries]);
   const tagCounts = useMemo(() => {
     const m = new Map<string, number>();
     entries.forEach((e) => e.tags.forEach((t) => m.set(t, (m.get(t) ?? 0) + 1)));
@@ -248,6 +247,9 @@ function Vault({ onLock }: { onLock(): void }) {
         <button className="btn btn-primary btn-block" onClick={newItem}>
           <Plus size={16} /> New item
         </button>
+        <button className="btn btn-ghost btn-block sidebar-secondary" onClick={() => setImporting(true)}>
+          <FileUp size={16} /> Import items
+        </button>
 
         <div className="nav-heading">My Vault</div>
         <nav className="nav-group">
@@ -262,10 +264,6 @@ function Vault({ onLock }: { onLock(): void }) {
         </nav>
 
         <div className="pm-sidebar-foot">
-          <button className="nav-item" onClick={() => setImporting(true)}>
-            <FileUp size={16} />
-            <span className="nav-label">Import items</span>
-          </button>
           <button className="nav-item" onClick={lock}>
             <Lock size={16} />
             <span className="nav-label">Lock vault</span>
@@ -341,7 +339,6 @@ function Vault({ onLock }: { onLock(): void }) {
         ) : selected ? (
           <ItemDetail
             entry={selected}
-            reused={reused.has(selected.id)}
             onEdit={() => startEdit(toDraft(selected), 'edit')}
             onDelete={() => void remove(selected)}
             onTogglePin={() => void togglePin(selected)}
