@@ -4,8 +4,9 @@ import type { XecureApi } from '../shared/types';
 const api: XecureApi = {
   vault: {
     status: () => ipcRenderer.invoke('vault:status'),
-    setup: (pw) => ipcRenderer.invoke('vault:setup', pw),
-    unlock: (pw) => ipcRenderer.invoke('vault:unlock', pw),
+    setup: (email, pw) => ipcRenderer.invoke('vault:setup', email, pw),
+    unlock: (email, pw) => ipcRenderer.invoke('vault:unlock', email, pw),
+    recover: (email, key, pw) => ipcRenderer.invoke('vault:recover', email, key, pw),
     lock: () => ipcRenderer.invoke('vault:lock'),
     list: () => ipcRenderer.invoke('vault:list'),
     save: (entry) => ipcRenderer.invoke('vault:save', entry),

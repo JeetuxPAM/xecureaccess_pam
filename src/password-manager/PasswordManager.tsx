@@ -30,7 +30,7 @@ export default function PasswordManager() {
 
   if (!status) return <div className="lock-screen" />;
   if (!status.unlocked) {
-    return <LockScreen mode={status.hasMaster ? 'unlock' : 'setup'} onUnlocked={() => setStatus({ hasMaster: true, unlocked: true })} />;
+    return <LockScreen status={status} onUnlocked={() => setStatus({ ...status, hasAccount: true, unlocked: true })} />;
   }
   return (
     <Vault

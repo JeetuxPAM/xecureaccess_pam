@@ -39,8 +39,9 @@ function createWindow() {
 
 /* ---------- Password manager ---------- */
 ipcMain.handle('vault:status', () => vault.status());
-ipcMain.handle('vault:setup', (_e, pw: string) => vault.setup(pw));
-ipcMain.handle('vault:unlock', (_e, pw: string) => vault.unlock(pw));
+ipcMain.handle('vault:setup', (_e, email: string, pw: string) => vault.setup(email, pw));
+ipcMain.handle('vault:unlock', (_e, email: string, pw: string) => vault.unlock(email, pw));
+ipcMain.handle('vault:recover', (_e, email: string, key: string, pw: string) => vault.recover(email, key, pw));
 ipcMain.handle('vault:lock', () => vault.lock());
 ipcMain.handle('vault:list', () => vault.list());
 ipcMain.handle('vault:save', (_e, entry: VaultEntryInput) => vault.save(entry));

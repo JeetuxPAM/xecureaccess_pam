@@ -30,16 +30,38 @@ function browserMock(): XecureApi {
     }
   };
 
-  // Preview-only master password check (PBKDF2 hash in localStorage). Items themselves stay unencrypted here.
+  // Preview-only account check (PBKDF2 hashes in localStorage). Items themselves stay unencrypted here.
+  interface Account {
+    email: string;
+    salt: string;
+    hash: string;
+    recoverySalt: string;
+    recoveryHash: string;
+  }
   let unlocked = false;
   const hashPw = async (pw: string, salt: string) => {
     const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 200_000 }, base, 256);
     return btoa(String.fromCharCode(...new Uint8Array(bits)));
   };
-  const status = () => ({ hasMaster: Boolean(get<{ hash: string } | null>('master', null)), unlocked });
+  const account = () => get<Account | null>('account', null);
+  const status = () => {
+    const a = account();
+    return { hasAccount: Boolean(a), email: a?.email, unlocked };
+  };
   const requireUnlocked = () => {
     if (!unlocked) throw new Error('Vault is locked.');
+  };
+  const normEmail = (e: string) => e.trim().toLowerCase();
+  const normKey = (k: string) => k.toUpperCase().replace(/[\s-]/g, '');
+  const checkNew = (email: string, pw: string) => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
+    if (pw.length < 8) throw new Error('Password must be at least 8 characters.');
+  };
+  const newRecoveryKey = () => {
+    const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    const chars = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => alphabet[b & 31]).join('');
+    return chars.match(/.{4}/g)!.join('-');
   };
 
   return {
@@ -47,20 +69,36 @@ function browserMock(): XecureApi {
       async status() {
         return status();
       },
-      async setup(pw) {
-        if (status().hasMaster) throw new Error('A master password is already set.');
-        if (pw.length < 8) throw new Error('Master password must be at least 8 characters.');
+      async setup(rawEmail, pw) {
+        const email = normEmail(rawEmail);
+        checkNew(email, pw);
+        if (account()) throw new Error('An account already exists on this device. Sign in instead.');
+        const recoveryKey = newRecoveryKey();
         const salt = crypto.randomUUID();
-        set('master', { salt, hash: await hashPw(pw, salt) });
+        const recoverySalt = crypto.randomUUID();
+        set('account', { email, salt, hash: await hashPw(pw, salt), recoverySalt, recoveryHash: await hashPw(normKey(recoveryKey), recoverySalt) });
         unlocked = true;
-        return status();
+        return { status: status(), recoveryKey };
       },
-      async unlock(pw) {
-        const m = get<{ salt: string; hash: string } | null>('master', null);
-        if (!m) throw new Error('Vault is not set up.');
-        if ((await hashPw(pw, m.salt)) !== m.hash) throw new Error('Incorrect master password.');
+      async unlock(rawEmail, pw) {
+        const a = account();
+        if (!a) throw new Error('No account on this device yet. Create one first.');
+        if (normEmail(rawEmail) !== a.email || (await hashPw(pw, a.salt)) !== a.hash) throw new Error('Incorrect email or password.');
         unlocked = true;
-        return status();
+        return { status: status() };
+      },
+      async recover(rawEmail, key, pw) {
+        const a = account();
+        if (!a) throw new Error('Vault is not set up.');
+        const email = normEmail(rawEmail);
+        checkNew(email, pw);
+        if (email !== a.email || (await hashPw(normKey(key), a.recoverySalt)) !== a.recoveryHash) {
+          throw new Error('Incorrect email or recovery key.');
+        }
+        const salt = crypto.randomUUID();
+        set('account', { ...a, salt, hash: await hashPw(pw, salt) });
+        unlocked = true;
+        return { status: status() };
       },
       async lock() {
         unlocked = false;

@@ -439,3 +439,18 @@ textarea.input.masked { -webkit-text-security: disc; }
   .detail-body { padding: 16px 16px 32px; }
   .item-icon.lg { width: 40px; height: 40px; }
 }
+
+/* ---------- Auth screens ---------- */
+.lock-card .auth-input { height: 40px; }
+.lock-card .input-icon > .auth-input { padding-left: 34px; }
+.lock-card .input-icon > svg { left: 12px; }
+.lock-card .field-label.row-between label { font: inherit; color: inherit; }
+.lock-card .field-label .link-btn.small { padding: 0; font-weight: 500; }
+.lock-help { font-size: 12px; color: #64748b; line-height: 1.55; margin-top: 14px; }
+.lock-back { align-self: center; margin-top: 10px; font-size: 12px; }
+.recovery-key {
+  margin: 8px 0 10px; padding: 14px 12px; border-radius: 10px; border: 1px dashed #c7d2fe; background: #f5f8ff;
+  font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace; font-size: 15px; font-weight: 600;
+  letter-spacing: .04em; text-align: center; color: #1e3a8a; word-spacing: 2px; line-height: 1.6;
+  user-select: all; overflow-wrap: anywhere;
+}

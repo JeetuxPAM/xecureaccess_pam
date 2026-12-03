@@ -40,17 +40,30 @@ export interface DeviceRegistration {
 }
 
 export interface VaultStatus {
-  /** A master password has been set up for this device's vault. */
-  hasMaster: boolean;
+  /** A vault account (email + password) has been created on this device. */
+  hasAccount: boolean;
+  /** Email of the account, used to prefill the sign-in form. */
+  email?: string;
   unlocked: boolean;
+}
+
+export interface AuthResult {
+  status: VaultStatus;
+  /**
+   * Present when a new recovery key was generated (account creation, or upgrading an older vault).
+   * It must be shown to the user once; it is never returned again.
+   */
+  recoveryKey?: string;
 }
 
 export interface XecureApi {
   vault: {
     status(): Promise<VaultStatus>;
-    /** First-time setup: create the master password (existing items, if any, are migrated). */
-    setup(masterPassword: string): Promise<VaultStatus>;
-    unlock(masterPassword: string): Promise<VaultStatus>;
+    /** Create the vault account (existing items from older vault formats are migrated). */
+    setup(email: string, password: string): Promise<AuthResult>;
+    unlock(email: string, password: string): Promise<AuthResult>;
+    /** Forgot password: set a new password using the recovery key shown at sign-up. */
+    recover(email: string, recoveryKey: string, newPassword: string): Promise<AuthResult>;
     lock(): Promise<VaultStatus>;
     list(): Promise<VaultEntry[]>;
     save(entry: VaultEntryInput): Promise<VaultEntry>;
