@@ -1,3 +1,4 @@
+import { app } from 'electron';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scrypt } from 'node:crypto';
 import type { AuthResult, VaultEntry, VaultEntryInput, VaultStatus } from '../shared/types';
 import { decrypt, encrypt, readJson, writeJson } from './store';
@@ -52,6 +53,27 @@ type VaultFile = VaultFileV1 | VaultFileV2 | VaultFileV3;
 
 let dek: Buffer | null = null;
 let failedAttempts = 0;
+
+/* ---------- timed session ---------- */
+/** Access lasts this long after sign-in; then the data key is wiped and the user must sign in again. */
+// XA_SESSION_MS shortens the session for testing; ignored in packaged builds.
+export const SESSION_MS = (!app.isPackaged && Number(process.env.XA_SESSION_MS)) || 10 * 60 * 1000;
+let expiresAt: number | null = null;
+let expiryTimer: NodeJS.Timeout | null = null;
+
+function endSession() {
+  dek?.fill(0);
+  dek = null;
+  expiresAt = null;
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiryTimer = null;
+}
+
+function startSession() {
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiresAt = Date.now() + SESSION_MS;
+  expiryTimer = setTimeout(endSession, SESSION_MS);
+}
 
 /* ---------- crypto helpers ---------- */
 const newKdf = (): Kdf => ({ salt: randomBytes(16).toString('base64'), N: 2 ** 15, r: 8, p: 1 });
@@ -113,6 +135,11 @@ function readV3(): VaultFileV3 {
 }
 
 function requireUnlocked(): Buffer {
+  // Belt and braces: the timer can fire late (e.g. after the machine sleeps), so check the clock too.
+  if (expiresAt !== null && Date.now() >= expiresAt) {
+    endSession();
+    throw new Error('Your session has expired. Sign in again.');
+  }
   if (!dek) throw new Error('Vault is locked.');
   return dek;
 }
@@ -162,8 +189,10 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 function status(): VaultStatus {
   const f = readFile();
-  if (f?.version === 3) return { hasAccount: true, email: f.email, unlocked: dek !== null };
-  if (f?.version === 2) return { hasAccount: true, unlocked: dek !== null };
+  if (expiresAt !== null && Date.now() >= expiresAt) endSession();
+  const session = dek !== null ? { unlocked: true, expiresAt: expiresAt ?? undefined } : { unlocked: false };
+  if (f?.version === 3) return { hasAccount: true, email: f.email, ...session };
+  if (f?.version === 2) return { hasAccount: true, ...session };
   return { hasAccount: false, unlocked: false };
 }
 
@@ -211,6 +240,7 @@ export const vault = {
       const legacy: VaultEntry[] = file?.version === 1 ? JSON.parse((await decrypt(file.data)).plain) : [];
       const recoveryKey = await createV3(email, password, legacy);
       failedAttempts = 0;
+      startSession();
       return { status: status(), recoveryKey };
     }),
 
@@ -237,6 +267,7 @@ export const vault = {
         }
         const recoveryKey = await createV3(email, password, entries);
         failedAttempts = 0;
+        startSession();
         return { status: status(), recoveryKey };
       }
 
@@ -250,6 +281,7 @@ export const vault = {
         throw fail();
       }
       failedAttempts = 0;
+      startSession();
       return { status: status() };
     }),
 
@@ -276,13 +308,13 @@ export const vault = {
       writeJson(FILE, updated);
       dek = recovered;
       failedAttempts = 0;
+      startSession();
       return { status: status() };
     }),
 
   lock: () =>
     serial(async () => {
-      dek?.fill(0);
-      dek = null;
+      endSession();
       return status();
     }),
 

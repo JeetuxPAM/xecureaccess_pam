@@ -45,6 +45,8 @@ export interface VaultStatus {
   /** Email of the account, used to prefill the sign-in form. */
   email?: string;
   unlocked: boolean;
+  /** Epoch ms when the current session ends and the vault locks itself (only while unlocked). */
+  expiresAt?: number;
 }
 
 export interface AuthResult {

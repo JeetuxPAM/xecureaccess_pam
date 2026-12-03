@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowLeft, Check, Copy, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck, Timer } from 'lucide-react';
 import type { AuthResult, VaultStatus } from '../../shared/types';
 import { api } from '../api';
 import { errorText, useToast } from '../components/Toast';
@@ -9,11 +9,13 @@ type View = 'signin' | 'signup' | 'forgot' | 'recovery-key';
 
 interface Props {
   status: VaultStatus;
+  /** Shown above the sign-in form, e.g. when the session timed out. */
+  notice?: string;
   onUnlocked(): void;
 }
 
-/** Account gate shown every time the Password Manager is opened. */
-export default function LockScreen({ status, onUnlocked }: Props) {
+/** Account gate shown whenever the vault is locked (first visit, manual lock, or session expiry). */
+export default function LockScreen({ status, notice, onUnlocked }: Props) {
   const [view, setView] = useState<View>(status.hasAccount ? 'signin' : 'signup');
   const [email, setEmail] = useState(status.email ?? '');
   const [recoveryKey, setRecoveryKey] = useState('');
@@ -29,7 +31,7 @@ export default function LockScreen({ status, onUnlocked }: Props) {
   return (
     <div className="lock-screen">
       {view === 'signin' && (
-        <SignIn email={email} setEmail={setEmail} onDone={done} onForgot={() => setView('forgot')} />
+        <SignIn email={email} setEmail={setEmail} onDone={done} onForgot={() => setView('forgot')} notice={notice} />
       )}
       {view === 'signup' && <SignUp email={email} setEmail={setEmail} onDone={done} />}
       {view === 'forgot' && <Forgot email={email} setEmail={setEmail} onDone={done} onBack={() => setView('signin')} />}
@@ -158,7 +160,19 @@ const Foot = () => (
 
 /* ---------- views ---------- */
 
-function SignIn({ email, setEmail, onDone, onForgot }: { email: string; setEmail(v: string): void; onDone(r: AuthResult): void; onForgot(): void }) {
+function SignIn({
+  email,
+  setEmail,
+  onDone,
+  onForgot,
+  notice,
+}: {
+  email: string;
+  setEmail(v: string): void;
+  onDone(r: AuthResult): void;
+  onForgot(): void;
+  notice?: string;
+}) {
   const [pw, setPw] = useState('');
   const { busy, error, setError, run } = useSubmit(() => api.vault.unlock(email, pw), onDone);
   return (
@@ -170,6 +184,11 @@ function SignIn({ email, setEmail, onDone, onForgot }: { email: string; setEmail
         if (email && pw) void run().then(() => setPw(''));
       }}
     >
+      {notice && (
+        <div className="lock-notice" role="status">
+          <Timer size={15} /> {notice}
+        </div>
+      )}
       <EmailField value={email} onChange={(v) => { setEmail(v); setError(''); }} autoFocus={!email} />
       <PasswordField
         id="auth-password"

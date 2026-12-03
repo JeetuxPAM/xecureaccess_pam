@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, Lock, Plus, Search, Star, Tag } from 'lucide-react';
+import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, Plus, Search, Star, Tag } from 'lucide-react';
 import type { VaultEntry, VaultEntryInput, VaultStatus } from '../../shared/types';
 import { api, isElectron } from '../api';
 import { errorText, useToast } from '../components/Toast';
@@ -8,34 +8,52 @@ import ImportDialog from './ImportDialog';
 import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
 import LockScreen from './LockScreen';
+import SessionTimer from './SessionTimer';
 import { dateGroup } from './util';
 
 /**
- * Password Manager tab. Always opens locked: the user must enter the master password
- * (or create one the first time). Leaving the tab locks the vault again.
+ * Password Manager tab. Access requires signing in (email + password) and lasts a fixed
+ * 10-minute session, enforced by the main process. When it runs out the vault locks and
+ * the user must sign in again.
  */
 export default function PasswordManager() {
   const toast = useToast();
   const [status, setStatus] = useState<VaultStatus | null>(null);
+  const [expired, setExpired] = useState(false);
+
+  const refresh = useCallback(
+    async (afterExpiry = false) => {
+      try {
+        setExpired(afterExpiry);
+        setStatus(await api.vault.status());
+      } catch (e) {
+        toast(errorText(e), 'error');
+      }
+    },
+    [toast],
+  );
 
   useEffect(() => {
-    api.vault
-      .lock()
-      .then(setStatus)
-      .catch((e) => toast(errorText(e), 'error'));
-    return () => {
-      void api.vault.lock();
-    };
-  }, [toast]);
+    void refresh();
+  }, [refresh]);
 
   if (!status) return <div className="lock-screen" />;
-  if (!status.unlocked) {
-    return <LockScreen status={status} onUnlocked={() => setStatus({ ...status, hasAccount: true, unlocked: true })} />;
+  if (!status.unlocked || !status.expiresAt) {
+    return (
+      <LockScreen
+        status={status}
+        notice={expired ? 'Your 10-minute session has ended. Sign in again to continue.' : undefined}
+        onUnlocked={() => void refresh()}
+      />
+    );
   }
   return (
     <Vault
+      expiresAt={status.expiresAt}
+      onExpired={() => void refresh(true)}
       onLock={async () => {
-        setStatus(await api.vault.lock());
+        await api.vault.lock();
+        void refresh();
       }}
     />
   );
@@ -46,7 +64,7 @@ type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'tag'; tag: string
 type Sort = 'recent' | 'name';
 type Mode = 'view' | 'edit' | 'new';
 
-function Vault({ onLock }: { onLock(): void }) {
+function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(): void; onLock(): void }) {
   const toast = useToast();
   const [entries, setEntries] = useState<VaultEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -219,9 +237,9 @@ function Vault({ onLock }: { onLock(): void }) {
               <span className="choice-text">From 1Password, Bitwarden, LastPass, Chrome and more (CSV or JSON).</span>
             </button>
           </div>
-          <button className="link-btn lock-link" onClick={lock}>
-            <Lock size={13} /> Lock vault
-          </button>
+          <div className="empty-session">
+            <SessionTimer expiresAt={expiresAt} onExpired={onExpired} onLock={lock} />
+          </div>
         </div>
         {importDialog}
       </div>
@@ -264,10 +282,7 @@ function Vault({ onLock }: { onLock(): void }) {
         </nav>
 
         <div className="pm-sidebar-foot">
-          <button className="nav-item" onClick={lock}>
-            <Lock size={16} />
-            <span className="nav-label">Lock vault</span>
-          </button>
+          <SessionTimer expiresAt={expiresAt} onExpired={onExpired} onLock={lock} />
           {!isElectron && <p className="preview-note">Browser preview · data not encrypted</p>}
         </div>
       </aside>

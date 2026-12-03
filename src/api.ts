@@ -39,6 +39,18 @@ function browserMock(): XecureApi {
     recoveryHash: string;
   }
   let unlocked = false;
+  let expiresAt: number | undefined;
+  const SESSION_MS = 10 * 60 * 1000;
+  const startSession = () => {
+    unlocked = true;
+    expiresAt = Date.now() + SESSION_MS;
+  };
+  const checkExpiry = () => {
+    if (unlocked && expiresAt && Date.now() >= expiresAt) {
+      unlocked = false;
+      expiresAt = undefined;
+    }
+  };
   const hashPw = async (pw: string, salt: string) => {
     const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 200_000 }, base, 256);
@@ -47,9 +59,11 @@ function browserMock(): XecureApi {
   const account = () => get<Account | null>('account', null);
   const status = () => {
     const a = account();
-    return { hasAccount: Boolean(a), email: a?.email, unlocked };
+    checkExpiry();
+    return { hasAccount: Boolean(a), email: a?.email, unlocked, expiresAt: unlocked ? expiresAt : undefined };
   };
   const requireUnlocked = () => {
+    checkExpiry();
     if (!unlocked) throw new Error('Vault is locked.');
   };
   const normEmail = (e: string) => e.trim().toLowerCase();
@@ -77,14 +91,14 @@ function browserMock(): XecureApi {
         const salt = crypto.randomUUID();
         const recoverySalt = crypto.randomUUID();
         set('account', { email, salt, hash: await hashPw(pw, salt), recoverySalt, recoveryHash: await hashPw(normKey(recoveryKey), recoverySalt) });
-        unlocked = true;
+        startSession();
         return { status: status(), recoveryKey };
       },
       async unlock(rawEmail, pw) {
         const a = account();
         if (!a) throw new Error('No account on this device yet. Create one first.');
         if (normEmail(rawEmail) !== a.email || (await hashPw(pw, a.salt)) !== a.hash) throw new Error('Incorrect email or password.');
-        unlocked = true;
+        startSession();
         return { status: status() };
       },
       async recover(rawEmail, key, pw) {
@@ -97,11 +111,12 @@ function browserMock(): XecureApi {
         }
         const salt = crypto.randomUUID();
         set('account', { ...a, salt, hash: await hashPw(pw, salt) });
-        unlocked = true;
+        startSession();
         return { status: status() };
       },
       async lock() {
         unlocked = false;
+        expiresAt = undefined;
         return status();
       },
       async list() {
