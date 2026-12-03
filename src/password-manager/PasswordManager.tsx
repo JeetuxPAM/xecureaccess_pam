@@ -199,8 +199,33 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
     />
   );
 
+  const editor = draft && (
+    <EntryEditor
+      draft={draft}
+      allTags={allTags}
+      saving={saving}
+      onChange={setDraft}
+      onSave={save}
+      onCancel={() => confirmDiscard() && stopEdit()}
+      onDelete={mode === 'edit' && selected ? () => void remove(selected) : undefined}
+    />
+  );
+
+  // New items open in a pop-up over the dashboard; editing an existing item stays in the detail pane.
+  const newItemDialog = mode === 'new' && draft && (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && confirmDiscard() && stopEdit()}
+      onKeyDown={(e) => e.key === 'Escape' && confirmDiscard() && stopEdit()}
+    >
+      <div className="card modal editor-modal" role="dialog" aria-modal="true" aria-label="New item">
+        {editor}
+      </div>
+    </div>
+  );
+
   /* ---------- empty vault: first-run choices ---------- */
-  if (!loading && entries.length === 0 && !draft) {
+  if (!loading && entries.length === 0 && (!draft || mode === 'new')) {
     return (
       <div className="vault-empty">
         <div className="vault-empty-inner">
@@ -230,6 +255,7 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
           </div>
         </div>
         {importDialog}
+        {newItemDialog}
       </div>
     );
   }
@@ -328,16 +354,8 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
 
       {/* ---------- Detail / editor ---------- */}
       <section className="pm-detail-pane">
-        {draft ? (
-          <EntryEditor
-            draft={draft}
-            allTags={allTags}
-            saving={saving}
-            onChange={setDraft}
-            onSave={save}
-            onCancel={() => confirmDiscard() && stopEdit()}
-            onDelete={mode === 'edit' && selected ? () => void remove(selected) : undefined}
-          />
+        {draft && mode === 'edit' ? (
+          editor
         ) : selected ? (
           <ItemDetail
             entry={selected}
@@ -356,6 +374,7 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
         )}
       </section>
       {importDialog}
+      {newItemDialog}
     </div>
   );
 }
