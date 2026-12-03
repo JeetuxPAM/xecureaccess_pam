@@ -39,6 +39,9 @@ function browserMock(): XecureApi {
     recoveryHash: string;
   }
   let unlocked = false;
+  // Each email gets its own vault in the preview, so a new user starts empty.
+  let currentEmail = '';
+  const vaultKey = () => `vault:${currentEmail}`;
   let expiresAt: number | undefined;
   const SESSION_MS = 10 * 60 * 1000;
   const startSession = () => {
@@ -99,6 +102,7 @@ function browserMock(): XecureApi {
         // Preview/demo sign-in: any email and any non-empty password are accepted.
         if (!normEmail(rawEmail) || !pw) throw new Error('Enter your email and password.');
         set('lastEmail', normEmail(rawEmail));
+        currentEmail = normEmail(rawEmail);
         startSession();
         return { status: status() };
       },
@@ -122,35 +126,35 @@ function browserMock(): XecureApi {
       },
       async list() {
         requireUnlocked();
-        return get<VaultEntry[]>('vault', []);
+        return get<VaultEntry[]>(vaultKey(), []);
       },
       async importMany(inputs) {
         requireUnlocked();
         const now = new Date().toISOString();
         const added: VaultEntry[] = inputs.map((i) => ({ ...i, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
-        set('vault', [...get<VaultEntry[]>('vault', []), ...added]);
+        set(vaultKey(), [...get<VaultEntry[]>(vaultKey(), []), ...added]);
         return added;
       },
       async save(input) {
         if (!input.title.trim()) throw new Error('Title is required.');
-        const all = get<VaultEntry[]>('vault', []);
+        const all = get<VaultEntry[]>(vaultKey(), []);
         const now = new Date().toISOString();
         const existing = all.find((e) => e.id === input.id);
         const saved: VaultEntry = existing
           ? { ...existing, ...input, id: existing.id, updatedAt: now }
           : { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
-        set('vault', existing ? all.map((e) => (e.id === saved.id ? saved : e)) : [...all, saved]);
+        set(vaultKey(), existing ? all.map((e) => (e.id === saved.id ? saved : e)) : [...all, saved]);
         return saved;
       },
       async remove(id) {
-        set('vault', get<VaultEntry[]>('vault', []).filter((e) => e.id !== id));
+        set(vaultKey(), get<VaultEntry[]>(vaultKey(), []).filter((e) => e.id !== id));
       },
       async setPinned(id, pinned) {
-        const all = get<VaultEntry[]>('vault', []);
+        const all = get<VaultEntry[]>(vaultKey(), []);
         const e = all.find((x) => x.id === id);
         if (!e) throw new Error('Entry not found.');
         e.pinned = pinned;
-        set('vault', all);
+        set(vaultKey(), all);
         return e;
       },
       async isEncrypted() {

@@ -9,7 +9,6 @@ import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
 import LockScreen from './LockScreen';
 import SessionTimer from './SessionTimer';
-import { dateGroup } from './util';
 
 /**
  * Password Manager tab. Access requires signing in (email + password) and lasts a fixed
@@ -112,17 +111,6 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
         sort === 'name' ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) : b.updatedAt.localeCompare(a.updatedAt),
       );
   }, [entries, view, query, sort]);
-
-  const groups = useMemo(() => {
-    const out: { label: string; items: VaultEntry[] }[] = [];
-    for (const e of visible) {
-      const label = sort === 'recent' ? dateGroup(e.updatedAt) : e.title.charAt(0).toUpperCase();
-      const last = out[out.length - 1];
-      if (last?.label === label) last.items.push(e);
-      else out.push({ label, items: [e] });
-    }
-    return out;
-  }, [visible, sort]);
 
   const selected = entries.find((e) => e.id === selectedId) ?? null;
 
@@ -313,10 +301,9 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
               <p>{entries.length === 0 ? 'No items yet' : query ? 'No items match your search' : 'Nothing here'}</p>
             </div>
           )}
-          {groups.map((g) => (
-            <div key={g.label}>
-              <div className="pm-group">{g.label}</div>
-              {g.items.map((e) => (
+          {visible.length > 0 && (
+            <div className="pm-list-items">
+              {visible.map((e) => (
                 <div
                   key={e.id}
                   role="option"
@@ -335,7 +322,7 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
                 </div>
               ))}
             </div>
-          ))}
+          )}
         </div>
       </section>
 

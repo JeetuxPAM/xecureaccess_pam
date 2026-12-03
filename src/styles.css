@@ -236,10 +236,7 @@ textarea.input.masked { -webkit-text-security: disc; }
 .pm-list-title { font-size: 13px; font-weight: 600; }
 .pm-list-title .muted { font-weight: 500; color: var(--pm-faint); }
 .pm-list { flex: 1; overflow: auto; padding: 0 10px 16px; }
-.pm-group {
-  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
-  color: var(--pm-faint); padding: 14px 8px 6px;
-}
+.pm-list-items { padding-top: 6px; }
 .pm-item {
   display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px;
   cursor: pointer; outline: none; transition: background .12s;
