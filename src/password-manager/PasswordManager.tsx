@@ -48,6 +48,7 @@ export default function PasswordManager() {
   }
   return (
     <Vault
+      email={status.email ?? ''}
       expiresAt={status.expiresAt}
       onExpired={() => void refresh(true)}
       onLock={async () => {
@@ -63,10 +64,21 @@ type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'tag'; tag: string
 type Sort = 'recent' | 'name';
 type Mode = 'view' | 'edit' | 'new';
 
-function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(): void; onLock(): void }) {
+/** Remembers per account that the first-run screen is done, so an emptied vault shows the dashboard. */
+const onboardedKey = (email: string) => `xecure:onboarded:${email.toLowerCase()}`;
+const readOnboarded = (email: string) => {
+  try {
+    return localStorage.getItem(onboardedKey(email)) === '1';
+  } catch {
+    return false;
+  }
+};
+
+function Vault({ email, expiresAt, onExpired, onLock }: { email: string; expiresAt: number; onExpired(): void; onLock(): void }) {
   const toast = useToast();
   const [entries, setEntries] = useState<VaultEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [onboarded, setOnboarded] = useState(() => readOnboarded(email));
   const [importing, setImporting] = useState(false);
 
   const [view, setView] = useState<View>({ kind: 'all' });
@@ -87,6 +99,17 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
       .finally(() => setLoading(false));
   }, [toast]);
 
+  // Once the vault has held an item, never show the first-run screen again for this account.
+  useEffect(() => {
+    if (entries.length === 0 || onboarded) return;
+    setOnboarded(true);
+    try {
+      localStorage.setItem(onboardedKey(email), '1');
+    } catch {
+      /* storage unavailable: falls back to this session only */
+    }
+  }, [entries.length, onboarded, email]);
+
   /* ---------- derived ---------- */
   const tagCounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -94,6 +117,11 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [entries]);
   const allTags = tagCounts.map(([t]) => t);
+
+  // A tag view whose last item was deleted falls back to All items.
+  useEffect(() => {
+    if (view.kind === 'tag' && !entries.some((e) => e.tags.includes(view.tag))) setView({ kind: 'all' });
+  }, [entries, view]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -231,7 +259,7 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
   );
 
   /* ---------- empty vault: first-run choices ---------- */
-  if (!loading && entries.length === 0 && (!draft || mode === 'new')) {
+  if (!loading && !onboarded && entries.length === 0 && (!draft || mode === 'new')) {
     return (
       <div className="vault-empty">
         <div className="vault-empty-inner">
@@ -371,8 +399,25 @@ function Vault({ expiresAt, onExpired, onLock }: { expiresAt: number; onExpired(
             <div className="pm-placeholder-icon">
               <KeyRound size={28} strokeWidth={1.5} />
             </div>
-            <h3>Select an item</h3>
-            <p className="muted">Choose an item from the list to see its details.</p>
+            {entries.length === 0 ? (
+              <>
+                <h3>Your vault is empty</h3>
+                <p className="muted">Add an item or import from another password manager.</p>
+                <div className="pm-placeholder-actions">
+                  <button className="btn btn-primary" onClick={newItem}>
+                    <Plus size={16} /> New item
+                  </button>
+                  <button className="btn btn-ghost" onClick={() => setImporting(true)}>
+                    <FileUp size={16} /> Import
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3>Select an item</h3>
+                <p className="muted">Choose an item from the list to see its details.</p>
+              </>
+            )}
           </div>
         )}
       </section>
