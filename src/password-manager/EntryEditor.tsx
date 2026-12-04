@@ -282,7 +282,8 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
                         </button>
                       )}
                     </div>
-                    <label className="secret-toggle">
+                    <label className={`secret-toggle ${f.hidden ? 'on' : ''}`}>
+                      <span className="secret-label">Is this a secret?</span>
                       <input
                         type="checkbox"
                         role="switch"
@@ -290,7 +291,6 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
                         onChange={(e) => setField(f.id, { hidden: e.target.checked })}
                       />
                       <span className="switch" aria-hidden />
-                      Is this a secret?
                     </label>
                   </div>
                   <button type="button" className="icon-btn" title="Remove field" aria-label="Remove field" onClick={() => set('customFields', draft.customFields.filter((x) => x.id !== f.id))}>
