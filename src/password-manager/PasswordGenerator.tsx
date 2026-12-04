@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import { RefreshCw, ShieldAlert, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 import { passwordStrength } from './util';
 
 const LOWER = 'abcdefghijkmnopqrstuvwxyz';
@@ -118,19 +118,26 @@ export default function PasswordGenerator({ onUse, onClose }: Props) {
               onChange={(e) => update({ length: Number(e.target.value) })}
             />
           </div>
-          {(
-            [
-              ['symbols', 'Special characters (!&*)'],
-              ['upper', 'Capital letters (A-Z)'],
-              ['digits', 'Include numbers (0-9)'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="gen-row gen-switch">
-              <span>{label}</span>
-              <input type="checkbox" role="switch" checked={opts[key]} onChange={(e) => update({ [key]: e.target.checked })} />
-              <span className="switch" aria-hidden />
-            </label>
-          ))}
+          <section className="gen-card" aria-labelledby="gen-card-title">
+            <h4 id="gen-card-title" className="gen-card-title">
+              <SlidersHorizontal size={15} /> Password options
+            </h4>
+            <div className="gen-card-body">
+              {(
+                [
+                  ['symbols', 'Special characters (!&*)'],
+                  ['upper', 'Capital letters (A-Z)'],
+                  ['digits', 'Include numbers (0-9)'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="gen-row gen-switch">
+                  <span>{label}</span>
+                  <input type="checkbox" role="switch" checked={opts[key]} onChange={(e) => update({ [key]: e.target.checked })} />
+                  <span className="switch" aria-hidden />
+                </label>
+              ))}
+            </div>
+          </section>
         </div>
       </aside>
     </div>,
