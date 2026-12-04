@@ -57,6 +57,15 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
   const [noteOpen, setNoteOpen] = useState(Boolean(draft.note));
   const [tagInput, setTagInput] = useState('');
   const [titleTouched, setTitleTouched] = useState(false);
+  // Secret custom fields whose value is shown while editing.
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const toggleReveal = (id: string) =>
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   // Re-evaluate when switching to a different entry.
   useEffect(() => {
@@ -250,26 +259,39 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
               {draft.customFields.map((f) => (
                 <div className="custom-row" key={f.id}>
                   <input className="input" value={f.name} onChange={(e) => setField(f.id, { name: e.target.value })} placeholder="e.g. Port" aria-label="Field name" autoFocus={!f.name && !f.value} />
-                  <div className="input-affix">
-                    <input
-                      className="input mono"
-                      type={f.hidden ? 'password' : 'text'}
-                      value={f.value}
-                      onChange={(e) => setField(f.id, { value: e.target.value })}
-                      placeholder="Value"
-                      aria-label="Field value"
-                      autoComplete="off"
-                    />
-                    <button
-                      type="button"
-                      className={`icon-btn ${f.hidden ? 'on' : ''}`}
-                      title={f.hidden ? 'Hidden value: click to show it in the item' : 'Hide value in the item'}
-                      aria-label={f.hidden ? 'Show value' : 'Hide value'}
-                      aria-pressed={f.hidden}
-                      onClick={() => setField(f.id, { hidden: !f.hidden })}
-                    >
-                      {f.hidden ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </button>
+                  <div className="custom-value">
+                    <div className={f.hidden ? 'input-affix' : undefined}>
+                      <input
+                        className="input mono"
+                        type={f.hidden && !revealed.has(f.id) ? 'password' : 'text'}
+                        value={f.value}
+                        onChange={(e) => setField(f.id, { value: e.target.value })}
+                        placeholder="Value"
+                        aria-label="Field value"
+                        autoComplete="off"
+                      />
+                      {f.hidden && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title={revealed.has(f.id) ? 'Hide value' : 'Show value'}
+                          aria-label={revealed.has(f.id) ? 'Hide value' : 'Show value'}
+                          onClick={() => toggleReveal(f.id)}
+                        >
+                          {revealed.has(f.id) ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      )}
+                    </div>
+                    <label className="secret-toggle">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={f.hidden}
+                        onChange={(e) => setField(f.id, { hidden: e.target.checked })}
+                      />
+                      <span className="switch" aria-hidden />
+                      Is this a secret?
+                    </label>
                   </div>
                   <button type="button" className="icon-btn" title="Remove field" aria-label="Remove field" onClick={() => set('customFields', draft.customFields.filter((x) => x.id !== f.id))}>
                     <Trash2 size={15} />

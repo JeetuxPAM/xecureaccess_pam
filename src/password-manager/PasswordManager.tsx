@@ -8,7 +8,6 @@ import ImportDialog from './ImportDialog';
 import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
 import LockScreen from './LockScreen';
-import SessionTimer from './SessionTimer';
 
 /**
  * Password Manager tab. Access requires signing in (email + password) and lasts a fixed
@@ -48,13 +47,8 @@ export default function PasswordManager() {
   }
   return (
     <Vault
-      email={status.email ?? ''}
       expiresAt={status.expiresAt}
       onExpired={() => void refresh(true)}
-      onLock={async () => {
-        await api.vault.lock();
-        void refresh();
-      }}
     />
   );
 }
@@ -64,21 +58,10 @@ type View = { kind: 'all' } | { kind: 'favorites' } | { kind: 'tag'; tag: string
 type Sort = 'recent' | 'name';
 type Mode = 'view' | 'edit' | 'new';
 
-/** Remembers per account that the first-run screen is done, so an emptied vault shows the dashboard. */
-const onboardedKey = (email: string) => `xecure:onboarded:${email.toLowerCase()}`;
-const readOnboarded = (email: string) => {
-  try {
-    return localStorage.getItem(onboardedKey(email)) === '1';
-  } catch {
-    return false;
-  }
-};
-
-function Vault({ email, expiresAt, onExpired, onLock }: { email: string; expiresAt: number; onExpired(): void; onLock(): void }) {
+function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void }) {
   const toast = useToast();
   const [entries, setEntries] = useState<VaultEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [onboarded, setOnboarded] = useState(() => readOnboarded(email));
   const [importing, setImporting] = useState(false);
 
   const [view, setView] = useState<View>({ kind: 'all' });
@@ -98,17 +81,6 @@ function Vault({ email, expiresAt, onExpired, onLock }: { email: string; expires
       .catch((e) => toast(errorText(e), 'error'))
       .finally(() => setLoading(false));
   }, [toast]);
-
-  // Once the vault has held an item, never show the first-run screen again for this account.
-  useEffect(() => {
-    if (entries.length === 0 || onboarded) return;
-    setOnboarded(true);
-    try {
-      localStorage.setItem(onboardedKey(email), '1');
-    } catch {
-      /* storage unavailable: falls back to this session only */
-    }
-  }, [entries.length, onboarded, email]);
 
   /* ---------- derived ---------- */
   const tagCounts = useMemo(() => {
@@ -217,15 +189,17 @@ function Vault({ email, expiresAt, onExpired, onLock }: { email: string; expires
     }
   };
 
-  const lock = () => {
-    if (confirmDiscard()) onLock();
-  };
 
-  // The onboarding screen shows no timer, so watch for expiry here as well.
+  // The session still ends after 10 minutes; warn a minute before and return to sign-in when it does.
   useEffect(() => {
-    const id = setTimeout(onExpired, Math.max(0, expiresAt - Date.now()));
-    return () => clearTimeout(id);
-  }, [expiresAt, onExpired]);
+    const left = expiresAt - Date.now();
+    const warn = setTimeout(() => toast('Your access ends in 1 minute. Save any changes.', 'info'), Math.max(0, left - 60_000));
+    const end = setTimeout(onExpired, Math.max(0, left));
+    return () => {
+      clearTimeout(warn);
+      clearTimeout(end);
+    };
+  }, [expiresAt, onExpired, toast]);
 
   const importDialog = importing && (
     <ImportDialog
@@ -264,39 +238,6 @@ function Vault({ email, expiresAt, onExpired, onLock }: { email: string; expires
     </div>
   );
 
-  /* ---------- empty vault: first-run choices ---------- */
-  if (!loading && !onboarded && entries.length === 0 && (!draft || mode === 'new')) {
-    return (
-      <div className="vault-empty">
-        <div className="vault-empty-inner">
-          <div className="pm-placeholder-icon">
-            <KeyRound size={26} strokeWidth={1.6} />
-          </div>
-          <h2>Your vault is ready</h2>
-          <p className="muted">Add your first item, or bring your passwords over from another password manager.</p>
-          <div className="choice-grid">
-            <button className="choice-card" onClick={newItem}>
-              <span className="choice-icon">
-                <Plus size={20} />
-              </span>
-              <span className="choice-title">Add a new item</span>
-              <span className="choice-text">Save a password, API token or SSH key manually.</span>
-            </button>
-            <button className="choice-card" onClick={() => setImporting(true)}>
-              <span className="choice-icon">
-                <FileUp size={20} />
-              </span>
-              <span className="choice-title">Import existing items</span>
-              <span className="choice-text">From 1Password, Bitwarden, LastPass, Chrome and more (CSV or JSON).</span>
-            </button>
-          </div>
-        </div>
-        {importDialog}
-        {newItemDialog}
-      </div>
-    );
-  }
-
   const isActive = (v: View) => v.kind === view.kind && (v.kind !== 'tag' || (view.kind === 'tag' && view.tag === v.tag));
 
   const navItem = (v: View, icon: React.ReactNode, label: string, count: number, key = label) => (
@@ -333,7 +274,6 @@ function Vault({ email, expiresAt, onExpired, onLock }: { email: string; expires
         </nav>
 
         <div className="pm-sidebar-foot">
-          <SessionTimer expiresAt={expiresAt} onExpired={onExpired} onLock={lock} />
           {!isElectron && <p className="preview-note">Browser preview · data not encrypted</p>}
         </div>
       </aside>
