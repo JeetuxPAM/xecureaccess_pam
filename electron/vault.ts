@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scrypt } from 'node:crypto';
-import { TAG_COLORS, type AuthResult, type TagColor, type VaultEntry, type VaultEntryInput, type VaultStatus } from '../shared/types';
+import { TAG_COLORS, defaultTagColor, type AuthResult, type SavedTags, type TagColor, type VaultEntry, type VaultEntryInput, type VaultStatus } from '../shared/types';
 import { decrypt, encrypt, readJson, writeJson } from './store';
 
 /*
@@ -46,7 +46,7 @@ interface VaultFileV3 {
   dekByPassword: string;
   /** DEK sealed with the recovery-key-derived key */
   dekByRecovery: string;
-  /** safeStorage(base64(iv | tag | AES-GCM(JSON VaultEntry[], DEK))) */
+  /** safeStorage(base64(iv | tag | AES-GCM(JSON { entries, tags }, DEK))). Older vaults hold a bare VaultEntry[]. */
   data: string;
 }
 type VaultFile = VaultFileV1 | VaultFileV2 | VaultFileV3;
@@ -144,19 +144,55 @@ function requireUnlocked(): Buffer {
   return dek;
 }
 
-async function load(): Promise<VaultEntry[]> {
+/** What is encrypted inside the vault: the items plus the saved tags (which outlive their items). */
+interface VaultData {
+  entries: VaultEntry[];
+  tags: SavedTags;
+}
+
+/** Null-prototype map, so a tag named like "__proto__" is stored like any other. */
+const newTags = (): SavedTags => Object.create(null);
+
+const isTagColor = (c: unknown): c is TagColor => typeof c === 'string' && (TAG_COLORS as readonly string[]).includes(c);
+
+/** Add every tag on `entry` to the saved tags. A color set on the item wins; otherwise keep the saved one. */
+function rememberTags(tags: SavedTags, entry: Pick<VaultEntry, 'tags' | 'tagColors'>) {
+  for (const t of entry.tags) {
+    const c = entry.tagColors?.[t];
+    tags[t] = isTagColor(c) ? c : Object.prototype.hasOwnProperty.call(tags, t) ? tags[t] : defaultTagColor(t);
+  }
+}
+
+/** Saved tags for vaults written before tags were stored on their own: every tag the items use. */
+function tagsFromEntries(entries: VaultEntry[]): SavedTags {
+  const tags = newTags();
+  [...entries].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).forEach((e) => rememberTags(tags, e));
+  return tags;
+}
+
+/** Older vaults stored a bare item array. */
+function toVaultData(parsed: unknown): VaultData {
+  if (Array.isArray(parsed)) return { entries: parsed as VaultEntry[], tags: tagsFromEntries(parsed as VaultEntry[]) };
+  const d = parsed as Partial<VaultData>;
+  const entries = Array.isArray(d.entries) ? d.entries : [];
+  const tags = newTags();
+  for (const [t, c] of Object.entries(d.tags ?? {})) tags[t] = isTagColor(c) ? c : defaultTagColor(t);
+  return { entries, tags };
+}
+
+async function load(): Promise<VaultData> {
   const k = requireUnlocked();
   const file = readV3();
   const { plain, shouldReEncrypt } = await decrypt(file.data);
-  const entries = JSON.parse(open(plain, k).toString('utf8')) as VaultEntry[];
-  if (shouldReEncrypt) await persist(entries);
-  return entries;
+  const data = toVaultData(JSON.parse(open(plain, k).toString('utf8')));
+  if (shouldReEncrypt) await persist(data);
+  return data;
 }
 
-async function persist(entries: VaultEntry[], header?: Omit<VaultFileV3, 'data'>): Promise<void> {
+async function persist(data: VaultData, header?: Omit<VaultFileV3, 'data'>): Promise<void> {
   const k = requireUnlocked();
   const { data: _old, ...current } = header ? { ...header, data: '' } : readV3();
-  const file: VaultFileV3 = { ...current, data: await encrypt(seal(JSON.stringify(entries), k)) };
+  const file: VaultFileV3 = { ...current, data: await encrypt(seal(JSON.stringify(data), k)) };
   writeJson(FILE, file);
 }
 
@@ -175,7 +211,7 @@ async function createV3(email: string, password: string, entries: VaultEntry[]):
     dekByRecovery: seal(newDek, await deriveKey(normalizeRecoveryKey(recoveryKey), recoveryKdf)),
   };
   dek = newDek;
-  await persist(entries, header);
+  await persist({ entries, tags: tagsFromEntries(entries) }, header);
   return recoveryKey;
 }
 
@@ -325,12 +361,15 @@ export const vault = {
       return status();
     }),
 
-  list: () => serial(load),
+  list: () => serial(async () => (await load()).entries),
+
+  tags: () => serial(async () => ({ ...(await load()).tags })),
 
   save: (raw: VaultEntryInput) =>
     serial(async () => {
       const input = sanitize(raw);
-      const entries = await load();
+      const data = await load();
+      const { entries } = data;
       const now = new Date().toISOString();
       const idx = input.id ? entries.findIndex((e) => e.id === input.id) : -1;
       let saved: VaultEntry;
@@ -341,7 +380,8 @@ export const vault = {
         saved = { ...input, id: randomUUID(), createdAt: now, updatedAt: now };
         entries.push(saved);
       }
-      await persist(entries);
+      rememberTags(data.tags, saved);
+      await persist(data);
       return saved;
     }),
 
@@ -349,25 +389,48 @@ export const vault = {
     serial(async () => {
       if (!Array.isArray(raws) || raws.length === 0) throw new Error('Nothing to import.');
       if (raws.length > MAX_IMPORT) throw new Error(`Import is limited to ${MAX_IMPORT} items at a time.`);
-      const entries = await load();
+      const data = await load();
       const now = new Date().toISOString();
       const added = raws.map((r): VaultEntry => ({ ...sanitize({ ...r, id: undefined }), id: randomUUID(), createdAt: now, updatedAt: now }));
-      await persist([...entries, ...added]);
+      // Tags already in this vault keep their color; new ones take the imported color, if any.
+      for (const e of added) {
+        e.tagColors = Object.fromEntries(Object.entries(e.tagColors ?? {}).filter(([t]) => !Object.prototype.hasOwnProperty.call(data.tags, t)));
+        rememberTags(data.tags, e);
+      }
+      await persist({ entries: [...data.entries, ...added], tags: data.tags });
       return added;
     }),
 
+  /** Removing an item keeps its tags: they are deleted only with deleteTag. */
   remove: (id: string) =>
     serial(async () => {
-      await persist((await load()).filter((e) => e.id !== id));
+      const data = await load();
+      await persist({ ...data, entries: data.entries.filter((e) => e.id !== id) });
+    }),
+
+  deleteTag: (raw: string) =>
+    serial(async () => {
+      const tag = String(raw ?? '').trim().toLowerCase();
+      const data = await load();
+      delete data.tags[tag];
+      // updatedAt is left alone so removing a tag doesn't reorder the Recent list.
+      data.entries = data.entries.map((e) => {
+        if (!e.tags.includes(tag)) return e;
+        const tagColors = { ...e.tagColors };
+        delete tagColors[tag];
+        return { ...e, tags: e.tags.filter((t) => t !== tag), tagColors };
+      });
+      await persist(data);
+      return data.entries;
     }),
 
   setPinned: (id: string, pinned: boolean) =>
     serial(async () => {
-      const entries = await load();
-      const entry = entries.find((e) => e.id === id);
+      const data = await load();
+      const entry = data.entries.find((e) => e.id === id);
       if (!entry) throw new Error('Entry not found.');
       entry.pinned = pinned;
-      await persist(entries);
+      await persist(data);
       return entry;
     }),
 };

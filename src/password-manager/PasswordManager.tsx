@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, ListChecks, Plus, Search, Star, TagIcon, Trash2, X } from 'lucide-react';
-import type { VaultEntry, VaultEntryInput, VaultStatus } from '../../shared/types';
+import type { SavedTags, VaultEntry, VaultEntryInput, VaultStatus } from '../../shared/types';
 import { api, isElectron } from '../api';
 import { errorText, useToast } from '../components/Toast';
 import EntryEditor, { emptyDraft, toDraft } from './EntryEditor';
 import ImportDialog from './ImportDialog';
 import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
-import { buildTagColorMap, colorOf } from './tags';
+import { colorOf } from './tags';
 import LockScreen from './LockScreen';
 
 /**
@@ -62,6 +62,8 @@ type Mode = 'view' | 'edit' | 'new';
 function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void }) {
   const toast = useToast();
   const [entries, setEntries] = useState<VaultEntry[]>([]);
+  /** Tags saved in the vault with their colors. They stay when no item uses them, until deleted from the sidebar. */
+  const [savedTags, setSavedTags] = useState<SavedTags>({});
   const [loading, setLoading] = useState(true);
   const [importing, setImporting] = useState(false);
 
@@ -80,25 +82,33 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.vault
-      .list()
-      .then(setEntries)
+    Promise.all([api.vault.list(), api.vault.tags()])
+      .then(([list, tags]) => {
+        setEntries(list);
+        setSavedTags(tags);
+      })
       .catch((e) => toast(errorText(e), 'error'))
       .finally(() => setLoading(false));
   }, [toast]);
 
+  const reloadTags = () =>
+    api.vault
+      .tags()
+      .then(setSavedTags)
+      .catch((e) => toast(errorText(e), 'error'));
+
   /* ---------- derived ---------- */
   const tagCounts = useMemo(() => {
-    const m = new Map<string, number>();
+    const m = new Map<string, number>(Object.keys(savedTags).map((t) => [t, 0]));
     entries.forEach((e) => e.tags.forEach((t) => m.set(t, (m.get(t) ?? 0) + 1)));
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [entries]);
-  const tagColorMap = useMemo(() => buildTagColorMap(entries), [entries]);
+  }, [entries, savedTags]);
+  const tagColorMap = savedTags;
 
-  // A tag view whose last item was deleted falls back to All items.
+  // A tag view whose tag was deleted falls back to All items. A tag with no items keeps its (empty) view.
   useEffect(() => {
-    if (view.kind === 'tag' && !entries.some((e) => e.tags.includes(view.tag))) setView({ kind: 'all' });
-  }, [entries, view]);
+    if (view.kind === 'tag' && !tagCounts.some(([t]) => t === view.tag)) setView({ kind: 'all' });
+  }, [tagCounts, view]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -163,6 +173,7 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
       cleaned.tagColors = Object.fromEntries(cleaned.tags.map((t) => [t, draft.tagColors?.[t] ?? colorOf(tagColorMap, t)]));
       const saved = await api.vault.save(cleaned);
       upsert(saved);
+      setSavedTags((prev) => ({ ...prev, ...saved.tagColors }));
       setSelectedId(saved.id);
       stopEdit();
       toast(mode === 'new' ? 'Item created' : 'Item updated', 'success');
@@ -224,21 +235,15 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
     }
   };
 
-  /** Remove a tag from every item that has it. The items themselves stay. */
+  /** Delete a tag from the vault and remove it from every item that has it. The items themselves stay. */
   const deleteTag = async (tag: string) => {
     setTagBusy(true);
-    const tagged = entries.filter((e) => e.tags.includes(tag));
-    let done = 0;
     try {
-      for (const e of tagged) {
-        const tagColors = { ...e.tagColors };
-        delete tagColors[tag];
-        upsert(await api.vault.save({ ...e, tags: e.tags.filter((t) => t !== tag), tagColors }));
-        done++;
-      }
+      setEntries(await api.vault.deleteTag(tag));
+      setSavedTags((prev) => Object.fromEntries(Object.entries(prev).filter(([t]) => t !== tag)));
       toast(`Tag "${tag}" deleted`, 'success');
     } catch (err) {
-      toast(`${errorText(err)} (${done} of ${tagged.length} items updated)`, 'error');
+      toast(errorText(err), 'error');
     } finally {
       setTagBusy(false);
       setDeletingTag(null);
@@ -285,6 +290,7 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
       onClose={() => setImporting(false)}
       onImported={(added) => {
         setEntries((list) => [...list, ...added]);
+        void reloadTags();
         setImporting(false);
         setView({ kind: 'all' });
         if (added[0]) setSelectedId(added[0].id);
@@ -520,7 +526,9 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
             <p id="tag-del-text" className="muted">
               {(() => {
                 const n = entries.filter((e) => e.tags.includes(deletingTag)).length;
-                return `This tag will be removed from ${n} item${n === 1 ? '' : 's'}. The items themselves won't be deleted.`;
+                return n === 0
+                  ? 'No items use this tag. It will be removed from your tag list.'
+                  : `This tag will be removed from ${n} item${n === 1 ? '' : 's'}. The items themselves won't be deleted.`;
               })()}
             </p>
             <div className="modal-actions">

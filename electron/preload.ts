@@ -13,6 +13,8 @@ const api: XecureApi = {
     importMany: (entries) => ipcRenderer.invoke('vault:importMany', entries),
     remove: (id) => ipcRenderer.invoke('vault:remove', id),
     setPinned: (id, pinned) => ipcRenderer.invoke('vault:setPinned', id, pinned),
+    tags: () => ipcRenderer.invoke('vault:tags'),
+    deleteTag: (tag) => ipcRenderer.invoke('vault:deleteTag', tag),
     isEncrypted: () => ipcRenderer.invoke('vault:isEncrypted'),
   },
   protocols: {
