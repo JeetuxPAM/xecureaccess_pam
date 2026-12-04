@@ -105,8 +105,11 @@ export default function PasswordGenerator({ onUse, onClose }: Props) {
             <span>Type</span>
             <span className="gen-type">Random password</span>
           </div>
-          <div className="gen-row">
-            <label htmlFor="gen-length" className="gen-length-label">{opts.length} characters</label>
+          <div className="gen-length">
+            <div className="gen-length-head">
+              <label htmlFor="gen-length">Length</label>
+              <span className="gen-length-value">{opts.length} characters</span>
+            </div>
             <input
               id="gen-length"
               type="range"
