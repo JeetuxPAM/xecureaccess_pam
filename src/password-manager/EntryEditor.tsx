@@ -258,30 +258,8 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
               </div>
               {draft.customFields.map((f) => (
                 <div className="custom-row" key={f.id}>
-                  <input className="input" value={f.name} onChange={(e) => setField(f.id, { name: e.target.value })} placeholder="e.g. Port" aria-label="Field name" autoFocus={!f.name && !f.value} />
-                  <div className="custom-value">
-                    <div className={f.hidden ? 'input-affix' : undefined}>
-                      <input
-                        className="input mono"
-                        type={f.hidden && !revealed.has(f.id) ? 'password' : 'text'}
-                        value={f.value}
-                        onChange={(e) => setField(f.id, { value: e.target.value })}
-                        placeholder="Value"
-                        aria-label="Field value"
-                        autoComplete="off"
-                      />
-                      {f.hidden && (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title={revealed.has(f.id) ? 'Hide value' : 'Show value'}
-                          aria-label={revealed.has(f.id) ? 'Hide value' : 'Show value'}
-                          onClick={() => toggleReveal(f.id)}
-                        >
-                          {revealed.has(f.id) ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      )}
-                    </div>
+                  <div className="custom-name">
+                    <input className="input" value={f.name} onChange={(e) => setField(f.id, { name: e.target.value })} placeholder="e.g. Port" aria-label="Field name" autoFocus={!f.name && !f.value} />
                     <label className={`secret-toggle ${f.hidden ? 'on' : ''}`}>
                       <span className="secret-label">Is this a secret?</span>
                       <input
@@ -292,6 +270,28 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
                       />
                       <span className="switch" aria-hidden />
                     </label>
+                  </div>
+                  <div className={f.hidden ? 'input-affix' : undefined}>
+                    <input
+                      className="input mono"
+                      type={f.hidden && !revealed.has(f.id) ? 'password' : 'text'}
+                      value={f.value}
+                      onChange={(e) => setField(f.id, { value: e.target.value })}
+                      placeholder="Value"
+                      aria-label="Field value"
+                      autoComplete="off"
+                    />
+                    {f.hidden && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title={revealed.has(f.id) ? 'Hide value' : 'Show value'}
+                        aria-label={revealed.has(f.id) ? 'Hide value' : 'Show value'}
+                        onClick={() => toggleReveal(f.id)}
+                      >
+                        {revealed.has(f.id) ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    )}
                   </div>
                   <button type="button" className="icon-btn" title="Remove field" aria-label="Remove field" onClick={() => set('customFields', draft.customFields.filter((x) => x.id !== f.id))}>
                     <Trash2 size={15} />

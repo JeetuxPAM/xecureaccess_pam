@@ -377,7 +377,7 @@ textarea.input.masked { -webkit-text-security: disc; }
 .custom-head { font-size: 11px; font-weight: 500; color: #64748b; margin-bottom: 6px; }
 .custom-row { margin-bottom: 12px; align-items: start; }
 .custom-row > .icon-btn { margin-top: 4px; }
-.custom-value { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.custom-name { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .secret-toggle { display: inline-flex; align-items: center; gap: 8px; width: fit-content; cursor: pointer; user-select: none; }
 .secret-label { font-size: 12px; font-weight: 400; color: #475569; }
 .secret-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
