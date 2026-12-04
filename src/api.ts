@@ -1,4 +1,4 @@
-import type { ProtocolConfig, VaultEntry, XecureApi } from '../shared/types';
+import { defaultTagColor, type ProtocolConfig, type SavedTags, type VaultEntry, type XecureApi } from '../shared/types';
 
 declare global {
   interface Window {
@@ -42,6 +42,18 @@ function browserMock(): XecureApi {
   // Each email gets its own vault in the preview, so a new user starts empty.
   let currentEmail = '';
   const vaultKey = () => `vault:${currentEmail}`;
+  const tagsKey = () => `tags:${currentEmail}`;
+  /** Add an item's tags to the saved tags; a color set on the item wins. */
+  const rememberTags = (tags: SavedTags, e: Pick<VaultEntry, 'tags' | 'tagColors'>) =>
+    e.tags.forEach((t) => (tags[t] = e.tagColors?.[t] ?? (Object.prototype.hasOwnProperty.call(tags, t) ? tags[t] : defaultTagColor(t))));
+  /** Saved tags; a vault from before they were stored starts with the tags its items use. */
+  const savedTags = (): SavedTags => {
+    const stored = get<SavedTags | null>(tagsKey(), null);
+    if (stored) return stored;
+    const tags: SavedTags = {};
+    [...get<VaultEntry[]>(vaultKey(), [])].sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)).forEach((e) => rememberTags(tags, e));
+    return tags;
+  };
   let expiresAt: number | undefined;
   const SESSION_MS = 10 * 60 * 1000;
   const startSession = () => {
@@ -132,7 +144,10 @@ function browserMock(): XecureApi {
         requireUnlocked();
         const now = new Date().toISOString();
         const added: VaultEntry[] = inputs.map((i) => ({ ...i, id: crypto.randomUUID(), createdAt: now, updatedAt: now }));
+        const tags = savedTags();
+        added.forEach((e) => rememberTags(tags, { tags: e.tags, tagColors: Object.fromEntries(Object.entries(e.tagColors ?? {}).filter(([t]) => !(t in tags))) }));
         set(vaultKey(), [...get<VaultEntry[]>(vaultKey(), []), ...added]);
+        set(tagsKey(), tags);
         return added;
       },
       async save(input) {
@@ -143,11 +158,34 @@ function browserMock(): XecureApi {
         const saved: VaultEntry = existing
           ? { ...existing, ...input, id: existing.id, updatedAt: now }
           : { ...input, id: crypto.randomUUID(), createdAt: now, updatedAt: now };
+        const tags = savedTags();
+        rememberTags(tags, saved);
         set(vaultKey(), existing ? all.map((e) => (e.id === saved.id ? saved : e)) : [...all, saved]);
+        set(tagsKey(), tags);
         return saved;
       },
       async remove(id) {
+        set(tagsKey(), savedTags()); // the item's tags stay
         set(vaultKey(), get<VaultEntry[]>(vaultKey(), []).filter((e) => e.id !== id));
+      },
+      async tags() {
+        requireUnlocked();
+        return savedTags();
+      },
+      async deleteTag(raw) {
+        requireUnlocked();
+        const tag = raw.trim().toLowerCase();
+        const tags = savedTags();
+        delete tags[tag];
+        const all = get<VaultEntry[]>(vaultKey(), []).map((e) => {
+          if (!e.tags.includes(tag)) return e;
+          const tagColors = { ...e.tagColors };
+          delete tagColors[tag];
+          return { ...e, tags: e.tags.filter((t) => t !== tag), tagColors };
+        });
+        set(vaultKey(), all);
+        set(tagsKey(), tags);
+        return all;
       },
       async setPinned(id, pinned) {
         const all = get<VaultEntry[]>(vaultKey(), []);

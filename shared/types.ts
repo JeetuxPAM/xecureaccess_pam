@@ -11,6 +11,16 @@ export interface CustomField {
 export const TAG_COLORS = ['slate', 'blue', 'green', 'yellow', 'orange', 'pink', 'purple'] as const;
 export type TagColor = (typeof TAG_COLORS)[number];
 
+/** Stable starting color for a tag that has none yet, so tags don't all look the same. */
+export function defaultTagColor(tag: string): TagColor {
+  let h = 0;
+  for (const c of tag) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return TAG_COLORS[h % TAG_COLORS.length];
+}
+
+/** Tags saved in the vault (tag name -> color). A tag stays until it is deleted, even with no items. */
+export type SavedTags = Record<string, TagColor>;
+
 export interface VaultEntry {
   id: string;
   title: string;
@@ -78,6 +88,10 @@ export interface XecureApi {
     importMany(entries: VaultEntryInput[]): Promise<VaultEntry[]>;
     remove(id: string): Promise<void>;
     setPinned(id: string, pinned: boolean): Promise<VaultEntry>;
+    /** Saved tags with their colors, including tags no item uses right now. */
+    tags(): Promise<SavedTags>;
+    /** Delete a tag from the vault and remove it from every item. Returns all items. */
+    deleteTag(tag: string): Promise<VaultEntry[]>;
     isEncrypted(): Promise<boolean>;
   };
   protocols: {

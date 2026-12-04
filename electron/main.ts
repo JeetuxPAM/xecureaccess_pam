@@ -48,6 +48,8 @@ ipcMain.handle('vault:save', (_e, entry: VaultEntryInput) => vault.save(entry));
 ipcMain.handle('vault:importMany', (_e, entries: VaultEntryInput[]) => vault.importMany(entries));
 ipcMain.handle('vault:remove', (_e, id: string) => vault.remove(id));
 ipcMain.handle('vault:setPinned', (_e, id: string, pinned: boolean) => vault.setPinned(id, pinned));
+ipcMain.handle('vault:tags', () => vault.tags());
+ipcMain.handle('vault:deleteTag', (_e, tag: string) => vault.deleteTag(tag));
 ipcMain.handle('vault:isEncrypted', () => isEncryptionAvailable());
 
 /* ---------- Thick-client protocol tools ---------- */
