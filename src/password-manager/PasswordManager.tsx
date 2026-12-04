@@ -225,19 +225,6 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
     />
   );
 
-  // New items open in a pop-up over the dashboard; editing an existing item stays in the detail pane.
-  const newItemDialog = mode === 'new' && draft && (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && confirmDiscard() && stopEdit()}
-      onKeyDown={(e) => e.key === 'Escape' && confirmDiscard() && stopEdit()}
-    >
-      <div className="card modal editor-modal" role="dialog" aria-modal="true" aria-label="New item">
-        {editor}
-      </div>
-    </div>
-  );
-
   const isActive = (v: View) => v.kind === view.kind && (v.kind !== 'tag' || (view.kind === 'tag' && view.tag === v.tag));
 
   const navItem = (v: View, icon: React.ReactNode, label: string, count: number, key = label) => (
@@ -331,7 +318,7 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
 
       {/* ---------- Detail / editor ---------- */}
       <section className="pm-detail-pane">
-        {draft && mode === 'edit' ? (
+        {draft ? (
           editor
         ) : selected ? (
           <ItemDetail
@@ -368,7 +355,6 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
         )}
       </section>
       {importDialog}
-      {newItemDialog}
     </div>
   );
 }

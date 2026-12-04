@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Globe, ListPlus, Plus, RefreshCw, Star, StickyNote, Trash2, X } from 'lucide-react';
 import type { CustomField, VaultEntry, VaultEntryInput } from '../../shared/types';
+import PasswordGenerator from './PasswordGenerator';
 import SecretField from './SecretField';
 
 export const emptyDraft = (): VaultEntryInput => ({
@@ -30,18 +31,6 @@ export const toDraft = (e: VaultEntry): VaultEntryInput => ({
 
 const uid = () => crypto.randomUUID();
 
-function generatePassword(length = 20): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+?';
-  const max = 256 - (256 % chars.length); // reject values that would bias the distribution
-  const out: string[] = [];
-  while (out.length < length) {
-    for (const b of crypto.getRandomValues(new Uint8Array(length * 2))) {
-      if (b < max && out.length < length) out.push(chars[b % chars.length]);
-    }
-  }
-  return out.join('');
-}
-
 interface Props {
   draft: VaultEntryInput;
   allTags: string[];
@@ -57,6 +46,7 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
   const [noteOpen, setNoteOpen] = useState(Boolean(draft.note));
   const [tagInput, setTagInput] = useState('');
   const [titleTouched, setTitleTouched] = useState(false);
+  const [generating, setGenerating] = useState(false);
   // Secret custom fields whose value is shown while editing.
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const toggleReveal = (id: string) =>
@@ -151,7 +141,7 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
           onChange={(v) => set('password', v)}
           placeholder="••••••••"
           extra={
-            <button type="button" className="icon-btn" title="Generate strong password" aria-label="Generate password" onClick={() => set('password', generatePassword())}>
+            <button type="button" className="icon-btn" title="Generate password" aria-label="Generate password" onClick={() => setGenerating(true)}>
               <RefreshCw size={16} />
             </button>
           }
@@ -367,6 +357,16 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
           {saving ? 'Saving…' : isNew ? 'Save' : 'Update'}
         </button>
       </div>
+
+      {generating && (
+        <PasswordGenerator
+          onClose={() => setGenerating(false)}
+          onUse={(pw) => {
+            set('password', pw);
+            setGenerating(false);
+          }}
+        />
+      )}
     </form>
   );
 }
