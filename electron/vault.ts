@@ -1,6 +1,6 @@
 import { app } from 'electron';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scrypt } from 'node:crypto';
-import type { AuthResult, VaultEntry, VaultEntryInput, VaultStatus } from '../shared/types';
+import { TAG_COLORS, type AuthResult, type TagColor, type VaultEntry, type VaultEntryInput, type VaultStatus } from '../shared/types';
 import { decrypt, encrypt, readJson, writeJson } from './store';
 
 /*
@@ -211,6 +211,7 @@ function validateNew(email: string, password: string) {
 function sanitize(input: VaultEntryInput): VaultEntryInput {
   const title = String(input.title ?? '').trim();
   if (!title) throw new Error('Title is required.');
+  const tags = [...new Set((input.tags ?? []).map((t) => String(t).trim().toLowerCase()).filter(Boolean))];
   return {
     id: input.id,
     title,
@@ -222,7 +223,13 @@ function sanitize(input: VaultEntryInput): VaultEntryInput {
     customFields: (input.customFields ?? [])
       .filter((f) => f && (String(f.name ?? '').trim() || f.value))
       .map((f) => ({ id: f.id || randomUUID(), name: String(f.name ?? '').trim(), value: String(f.value ?? ''), hidden: Boolean(f.hidden) })),
-    tags: [...new Set((input.tags ?? []).map((t) => String(t).trim().toLowerCase()).filter(Boolean))],
+    tags,
+    tagColors: Object.fromEntries(
+      tags.flatMap((t) => {
+        const c = input.tagColors?.[t];
+        return typeof c === 'string' && (TAG_COLORS as readonly string[]).includes(c) ? [[t, c as TagColor]] : [];
+      }),
+    ),
     pinned: Boolean(input.pinned),
   };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, Plus, Search, Star, Tag } from 'lucide-react';
+import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, ListChecks, Plus, Search, Star, Trash2, X } from 'lucide-react';
 import type { VaultEntry, VaultEntryInput, VaultStatus } from '../../shared/types';
 import { api, isElectron } from '../api';
 import { errorText, useToast } from '../components/Toast';
@@ -7,6 +7,7 @@ import EntryEditor, { emptyDraft, toDraft } from './EntryEditor';
 import ImportDialog from './ImportDialog';
 import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
+import { buildTagColorMap, colorOf } from './tags';
 import LockScreen from './LockScreen';
 
 /**
@@ -69,6 +70,8 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
   const [sort, setSort] = useState<Sort>('recent');
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<Mode>('view');
   const [draft, setDraft] = useState<VaultEntryInput | null>(null);
   const [baseline, setBaseline] = useState('');
@@ -88,7 +91,7 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
     entries.forEach((e) => e.tags.forEach((t) => m.set(t, (m.get(t) ?? 0) + 1)));
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [entries]);
-  const allTags = tagCounts.map(([t]) => t);
+  const tagColorMap = useMemo(() => buildTagColorMap(entries), [entries]);
 
   // A tag view whose last item was deleted falls back to All items.
   useEffect(() => {
@@ -153,7 +156,9 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
         ...draft,
         websites: draft.websites.map((w) => w.trim()).filter((w) => w && !/^https?:\/\/$/i.test(w)),
         customFields: draft.customFields.filter((f) => f.name.trim() || f.value.trim()),
+        tags: [...new Set(draft.tags.map((t) => t.trim().toLowerCase()).filter(Boolean))],
       };
+      cleaned.tagColors = Object.fromEntries(cleaned.tags.map((t) => [t, draft.tagColors?.[t] ?? colorOf(tagColorMap, t)]));
       const saved = await api.vault.save(cleaned);
       upsert(saved);
       setSelectedId(saved.id);
@@ -163,6 +168,57 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
       toast(errorText(e), 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  /* ---------- multi-select ---------- */
+  const pickedItems = visible.filter((e) => picked.has(e.id));
+  const allPicked = visible.length > 0 && pickedItems.length === visible.length;
+  const startPicking = () => {
+    if (!confirmDiscard()) return;
+    stopEdit();
+    setPicked(new Set());
+    setPicking(true);
+  };
+  const stopPicking = () => {
+    setPicking(false);
+    setPicked(new Set());
+  };
+  const togglePick = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const bulkPin = async () => {
+    const pin = !pickedItems.every((e) => e.pinned);
+    try {
+      for (const e of pickedItems) if (e.pinned !== pin) upsert(await api.vault.setPinned(e.id, pin));
+      toast(pin ? 'Added to favorites' : 'Removed from favorites', 'success');
+    } catch (err) {
+      toast(errorText(err), 'error');
+    }
+  };
+
+  const bulkDelete = async () => {
+    const n = pickedItems.length;
+    const label = `${n} item${n === 1 ? '' : 's'}`;
+    if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
+    const removed = new Set<string>();
+    try {
+      for (const e of pickedItems) {
+        await api.vault.remove(e.id);
+        removed.add(e.id);
+      }
+      toast(`Deleted ${label}`, 'success');
+    } catch (err) {
+      toast(errorText(err), 'error');
+    } finally {
+      setEntries((list) => list.filter((e) => !removed.has(e.id)));
+      if (selectedId && removed.has(selectedId)) setSelectedId(null);
+      stopPicking();
     }
   };
 
@@ -216,7 +272,7 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
   const editor = draft && (
     <EntryEditor
       draft={draft}
-      allTags={allTags}
+      tagColors={tagColorMap}
       saving={saving}
       onChange={setDraft}
       onSave={save}
@@ -257,7 +313,7 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
         <div className="nav-heading">Tags</div>
         <nav className="nav-group">
           {tagCounts.length === 0 && <p className="nav-empty">Tags you add to items show up here.</p>}
-          {tagCounts.map(([t, n]) => navItem({ kind: 'tag', tag: t }, <Tag size={15} />, t, n, `tag:${t}`))}
+          {tagCounts.map(([t, n]) => navItem({ kind: 'tag', tag: t }, <span className={`tag-dot tc-${colorOf(tagColorMap, t)}`} aria-hidden />, t, n, `tag:${t}`))}
         </nav>
 
         <div className="pm-sidebar-foot">
@@ -273,17 +329,58 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
             <input className="input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search items…" aria-label="Search items" />
           </div>
         </div>
-        <div className="pm-list-head">
-          <span className="pm-list-title">
-            {viewTitle} <span className="muted">({visible.length})</span>
-          </span>
-          <button className="btn btn-text btn-sm" title="Change sort order" onClick={() => setSort((s) => (s === 'recent' ? 'name' : 'recent'))}>
-            {sort === 'recent' ? <Clock size={14} /> : <ArrowDownAZ size={14} />}
-            {sort === 'recent' ? 'Recent' : 'Name'}
-          </button>
-        </div>
+        {picking ? (
+          <div className="pm-list-head picking">
+            <div className="pick-left">
+              <button className="icon-btn" title="Done" aria-label="Exit selection" onClick={stopPicking}>
+                <X size={15} />
+              </button>
+              <span className="pick-count">{pickedItems.length} selected</span>
+            </div>
+            <div className="pick-actions">
+              <button
+                className="icon-btn"
+                title={pickedItems.length && pickedItems.every((e) => e.pinned) ? 'Remove from favorites' : 'Add to favorites'}
+                aria-label="Favorite selected"
+                disabled={!pickedItems.length}
+                onClick={() => void bulkPin()}
+              >
+                <Star size={15} />
+              </button>
+              <button className="icon-btn danger" title="Delete selected" aria-label="Delete selected" disabled={!pickedItems.length} onClick={() => void bulkDelete()}>
+                <Trash2 size={15} />
+              </button>
+              <input
+                type="checkbox"
+                className="pick-box pick-all"
+                title={allPicked ? 'Clear selection' : 'Select all'}
+                checked={allPicked}
+                ref={(el) => {
+                  if (el) el.indeterminate = pickedItems.length > 0 && !allPicked;
+                }}
+                onChange={() => setPicked(allPicked ? new Set() : new Set(visible.map((e) => e.id)))}
+                aria-label="Select all"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="pm-list-head">
+            <span className="pm-list-title">
+              {viewTitle} <span className="muted">({visible.length})</span>
+            </span>
+            <div className="pm-list-tools">
+              <button className="btn btn-text btn-sm" title="Select multiple items" onClick={startPicking} disabled={!visible.length}>
+                <ListChecks size={14} /> Select
+              </button>
+              <button className="btn btn-text btn-sm" title="Change sort order" onClick={() => setSort((s) => (s === 'recent' ? 'name' : 'recent'))}>
+                {sort === 'recent' ? <Clock size={14} /> : <ArrowDownAZ size={14} />}
+                {sort === 'recent' ? 'Recent' : 'Name'}
+              </button>
+            </div>
+          </div>
+        )}
 
-        <div className="pm-list" role="listbox" aria-label="Vault items">
+        <div className="pm-list" role="listbox" aria-label="Vault items" aria-multiselectable={picking || undefined}>
           {loading && <p className="pm-empty">Loading…</p>}
           {!loading && visible.length === 0 && (
             <div className="pm-empty">
@@ -293,24 +390,43 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
           )}
           {visible.length > 0 && (
             <div className="pm-list-items">
-              {visible.map((e) => (
-                <div
-                  key={e.id}
-                  role="option"
-                  tabIndex={0}
-                  aria-selected={e.id === selectedId}
-                  className={`pm-item ${e.id === selectedId ? 'selected' : ''}`}
-                  onClick={() => select(e.id)}
-                  onKeyDown={(k) => k.key === 'Enter' && select(e.id)}
-                >
-                  <ItemIcon entry={e} />
-                  <span className="pm-item-text">
-                    <span className="pm-item-title">{e.title}</span>
-                    <span className="pm-item-sub">{e.username || e.websites[0] || (e.secretKey ? 'Secret key' : '—')}</span>
-                  </span>
-                  {e.pinned && <Star size={13} className="fav" aria-label="Favorite" />}
-                </div>
-              ))}
+              {visible.map((e) => {
+                const isPicked = picked.has(e.id);
+                const open = () => (picking ? togglePick(e.id) : select(e.id));
+                return (
+                  <div
+                    key={e.id}
+                    role="option"
+                    tabIndex={0}
+                    aria-selected={picking ? isPicked : e.id === selectedId}
+                    className={`pm-item ${!picking && e.id === selectedId ? 'selected' : ''} ${isPicked ? 'picked' : ''}`}
+                    onClick={open}
+                    onKeyDown={(k) => {
+                      if (k.key === 'Enter' || (picking && k.key === ' ')) {
+                        k.preventDefault();
+                        open();
+                      }
+                    }}
+                  >
+                    <ItemIcon entry={e} />
+                    <span className="pm-item-text">
+                      <span className="pm-item-title">{e.title}</span>
+                      {e.tags.length > 0 ? (
+                        <span className="pm-item-tags">
+                          {e.tags.slice(0, 3).map((t) => (
+                            <span key={t} className={`tag-chip sm tc-${colorOf(tagColorMap, t)}`}>{t}</span>
+                          ))}
+                          {e.tags.length > 3 && <span className="pm-item-more">+{e.tags.length - 3}</span>}
+                        </span>
+                      ) : (
+                        <span className="pm-item-sub">{e.username || e.websites[0] || (e.secretKey ? 'Secret key' : 'No tags')}</span>
+                      )}
+                    </span>
+                    {e.pinned && <Star size={13} className="fav" aria-label="Favorite" />}
+                    {picking && <input type="checkbox" className="pick-box" checked={isPicked} readOnly tabIndex={-1} aria-hidden />}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -323,7 +439,13 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
         ) : selected ? (
           <ItemDetail
             entry={selected}
-            onEdit={() => startEdit(toDraft(selected), 'edit')}
+            onEdit={() => {
+              // Start from each tag's current color in the vault (the most recently saved item sets it).
+              const d = toDraft(selected);
+              d.tagColors = Object.fromEntries(d.tags.map((t) => [t, colorOf(tagColorMap, t)]));
+              startEdit(d, 'edit');
+            }}
+            tagColors={tagColorMap}
             onDelete={() => void remove(selected)}
             onTogglePin={() => void togglePin(selected)}
           />

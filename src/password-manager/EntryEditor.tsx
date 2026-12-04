@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Eye, EyeOff, Globe, ListPlus, Plus, RefreshCw, Star, StickyNote, Trash2, X } from 'lucide-react';
+import { Check, Eye, EyeOff, Globe, ListPlus, Plus, RefreshCw, Star, StickyNote, Trash2, X } from 'lucide-react';
 import type { CustomField, VaultEntry, VaultEntryInput } from '../../shared/types';
 import PasswordGenerator from './PasswordGenerator';
 import SecretField from './SecretField';
+import { colorOf, TAG_COLOR_LABELS, TAG_COLORS, type TagColor } from './tags';
 
 export const emptyDraft = (): VaultEntryInput => ({
   title: '',
@@ -26,6 +27,7 @@ export const toDraft = (e: VaultEntry): VaultEntryInput => ({
   note: e.note,
   customFields: e.customFields.map((f) => ({ ...f })),
   tags: [...e.tags],
+  tagColors: { ...e.tagColors },
   pinned: e.pinned,
 });
 
@@ -33,7 +35,8 @@ const uid = () => crypto.randomUUID();
 
 interface Props {
   draft: VaultEntryInput;
-  allTags: string[];
+  /** Every tag in the vault and its current color. */
+  tagColors: Record<string, TagColor>;
   saving: boolean;
   onChange(d: VaultEntryInput): void;
   onSave(): void;
@@ -41,10 +44,9 @@ interface Props {
   onDelete?(): void;
 }
 
-export default function EntryEditor({ draft, allTags, saving, onChange, onSave, onCancel, onDelete }: Props) {
+export default function EntryEditor({ draft, tagColors, saving, onChange, onSave, onCancel, onDelete }: Props) {
   const isNew = !draft.id;
   const [noteOpen, setNoteOpen] = useState(Boolean(draft.note));
-  const [tagInput, setTagInput] = useState('');
   const [titleTouched, setTitleTouched] = useState(false);
   const [generating, setGenerating] = useState(false);
   // Secret custom fields whose value is shown while editing.
@@ -61,7 +63,6 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
   useEffect(() => {
     setNoteOpen(Boolean(draft.note));
     setTitleTouched(false);
-    setTagInput('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.id]);
 
@@ -69,11 +70,20 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
   const setField = (id: string, patch: Partial<CustomField>) =>
     set('customFields', draft.customFields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
 
-  const addTag = (raw: string) => {
-    const t = raw.trim().toLowerCase();
-    if (t && !draft.tags.includes(t)) set('tags', [...draft.tags, t]);
-    setTagInput('');
+  const key = (t: string) => t.trim().toLowerCase();
+  const tagColorFor = (t: string): TagColor => draft.tagColors?.[key(t)] ?? colorOf(tagColors, key(t));
+  const setTagColor = (t: string, c: TagColor) => set('tagColors', { ...draft.tagColors, [key(t)]: c });
+  const renameTag = (i: number, name: string) => {
+    // Keep the color chosen for this row when its name changes.
+    const color = tagColorFor(draft.tags[i]);
+    onChange({ ...draft, tags: draft.tags.map((t, j) => (j === i ? name : t)), tagColors: { ...draft.tagColors, [key(name)]: color } });
   };
+  const addTag = (t: string) => {
+    if (!draft.tags.map(key).includes(key(t))) set('tags', [...draft.tags.filter((x) => x.trim()), t]);
+  };
+  const unusedTags = Object.keys(tagColors)
+    .filter((t) => !draft.tags.map(key).includes(t))
+    .sort();
 
   const titleError = titleTouched && !draft.title.trim();
 
@@ -313,40 +323,55 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
           )}
         </div>
 
-        <label className="field-label" htmlFor="pm-tag">Tags</label>
-        <div className="tag-editor">
-          {draft.tags.map((t) => (
-            <span className="chip" key={t}>
-              {t}
-              <button type="button" aria-label={`Remove tag ${t}`} onClick={() => set('tags', draft.tags.filter((x) => x !== t))}>
-                <X size={12} />
-              </button>
-            </span>
+        <h4 className="extras-heading">Tags</h4>
+
+        {draft.tags.length > 0 && (
+          <div className="tag-list">
+            {draft.tags.map((t, i) => {
+              const color = tagColorFor(t);
+              return (
+                <div className="tag-row" key={i}>
+                  <input
+                    className="input"
+                    value={t}
+                    onChange={(e) => renameTag(i, e.target.value)}
+                    placeholder="Tag name, e.g. prod"
+                    aria-label="Tag name"
+                    autoFocus={!t}
+                  />
+                  <div className="swatches" role="radiogroup" aria-label={`Color for ${t || 'tag'}`}>
+                    {TAG_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        role="radio"
+                        aria-checked={color === c}
+                        aria-label={TAG_COLOR_LABELS[c]}
+                        title={TAG_COLOR_LABELS[c]}
+                        className={`swatch tc-${c} ${color === c ? 'on' : ''}`}
+                        onClick={() => setTagColor(t, c)}
+                      >
+                        {color === c && <Check size={11} strokeWidth={3} />}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className="icon-btn" title="Remove tag" aria-label="Remove tag" onClick={() => set('tags', draft.tags.filter((_, j) => j !== i))}>
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="extra-add tag-add">
+          {unusedTags.map((t) => (
+            <button key={t} type="button" className={`tag-chip pick tc-${colorOf(tagColors, t)}`} onClick={() => addTag(t)} title={`Add tag ${t}`}>
+              <Plus size={13} /> {t}
+            </button>
           ))}
-          <input
-            id="pm-tag"
-            className="tag-input"
-            list="pm-tag-options"
-            value={tagInput}
-            onChange={(e) => setTagInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ',') {
-                e.preventDefault();
-                addTag(tagInput);
-              } else if (e.key === 'Backspace' && !tagInput && draft.tags.length) {
-                set('tags', draft.tags.slice(0, -1));
-              }
-            }}
-            onBlur={() => tagInput && addTag(tagInput)}
-            placeholder={draft.tags.length ? '' : 'prod, db…'}
-          />
-          <datalist id="pm-tag-options">
-            {allTags.filter((t) => !draft.tags.includes(t)).map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
-          <button type="button" className="icon-btn" aria-label="Add tag" onClick={() => addTag(tagInput)}>
-            <Plus size={16} />
+          <button type="button" className="add-pill" onClick={() => set('tags', [...draft.tags.filter((x) => x.trim()), ''])}>
+            <Plus size={14} /> Custom tag
           </button>
         </div>
       </div>
