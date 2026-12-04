@@ -559,3 +559,6 @@ textarea.input.masked { -webkit-text-security: disc; }
 .pick-box { width: 15px; height: 15px; margin: 0 0 0 6px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; }
 .pm-item .pick-box { pointer-events: none; }
 .pick-actions .pick-all { margin-left: 10px; }
+
+.detail-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail-tags .tag-chip { height: 28px; padding: 0 12px 0 10px; gap: 6px; font-size: 13px; }
