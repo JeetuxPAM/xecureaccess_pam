@@ -51,7 +51,7 @@ export default function ProtocolTab() {
                 <div key={c.id} className="card client-card">
                   <div className="client-head">
                     <span className="client-logo">{c.name.charAt(0)}</span>
-                    <strong>{c.name}</strong>
+                    <strong title={c.name}>{c.name}</strong>
                     <span className={`badge ${active ? 'badge-green' : 'badge-gray'}`}>
                       {active ? 'Active' : 'Not Configured'}
                     </span>
