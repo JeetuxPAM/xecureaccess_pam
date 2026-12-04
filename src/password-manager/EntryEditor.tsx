@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, Plus, RefreshCw, Star, Trash2, X } from 'lucide-react';
+import { Eye, EyeOff, Globe, ListPlus, Plus, RefreshCw, Star, StickyNote, Trash2, X } from 'lucide-react';
 import type { CustomField, VaultEntry, VaultEntryInput } from '../../shared/types';
 import SecretField from './SecretField';
 
@@ -54,14 +54,13 @@ interface Props {
 
 export default function EntryEditor({ draft, allTags, saving, onChange, onSave, onCancel, onDelete }: Props) {
   const isNew = !draft.id;
-  const hasExtras = draft.websites.length > 0 || draft.note || draft.customFields.length > 0;
-  const [showMore, setShowMore] = useState(Boolean(hasExtras));
+  const [noteOpen, setNoteOpen] = useState(Boolean(draft.note));
   const [tagInput, setTagInput] = useState('');
   const [titleTouched, setTitleTouched] = useState(false);
 
   // Re-evaluate when switching to a different entry.
   useEffect(() => {
-    setShowMore(Boolean(hasExtras));
+    setNoteOpen(Boolean(draft.note));
     setTitleTouched(false);
     setTagInput('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -158,70 +157,125 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
           placeholder="API token, SSH private key, certificate…"
         />
 
-        <button type="button" className={`disclosure ${showMore ? 'open' : ''}`} onClick={() => setShowMore((s) => !s)} aria-expanded={showMore}>
-          <ChevronRight size={16} /> Additional options
-        </button>
+        <h4 className="extras-heading">More details</h4>
 
-        {showMore && (
-          <div className="more">
-            <div className="field-label row-between">
-              <span>Website(s)</span>
-              <button type="button" className="link-btn small" onClick={() => set('websites', [...draft.websites, 'https://'])}>
-                <Plus size={14} /> Add website
+        {draft.websites.length > 0 && (
+          <div className="extra-card">
+            <div className="extra-head">
+              <Globe size={15} />
+              <span>Websites</span>
+            </div>
+            <div className="extra-body">
+              {draft.websites.map((w, i) => (
+                <div className="input-row" key={i}>
+                  <input
+                    className="input"
+                    value={w}
+                    aria-label={`Website ${i + 1}`}
+                    onChange={(e) => set('websites', draft.websites.map((x, j) => (j === i ? e.target.value : x)))}
+                    placeholder="https://"
+                    autoFocus={w === 'https://' && i === draft.websites.length - 1}
+                  />
+                  <button type="button" className="icon-btn" title="Remove website" aria-label="Remove website" onClick={() => set('websites', draft.websites.filter((_, j) => j !== i))}>
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="link-btn small extra-more" onClick={() => set('websites', [...draft.websites, 'https://'])}>
+                <Plus size={14} /> Add another website
               </button>
             </div>
-            {draft.websites.length === 0 && <p className="muted small">No websites.</p>}
-            {draft.websites.map((w, i) => (
-              <div className="input-row" key={i}>
-                <input
-                  className="input"
-                  value={w}
-                  aria-label={`Website ${i + 1}`}
-                  onChange={(e) => set('websites', draft.websites.map((x, j) => (j === i ? e.target.value : x)))}
-                  placeholder="https://"
-                />
-                <button type="button" className="icon-btn" aria-label="Remove website" onClick={() => set('websites', draft.websites.filter((_, j) => j !== i))}>
-                  <X size={16} />
-                </button>
-              </div>
-            ))}
-
-            <label className="field-label" htmlFor="pm-note">Note</label>
-            <textarea id="pm-note" className="input" rows={3} value={draft.note} onChange={(e) => set('note', e.target.value)} placeholder="Anything worth remembering" />
-
-            <div className="field-label row-between">
-              <span>Custom fields</span>
-              <button
-                type="button"
-                className="link-btn small"
-                onClick={() => set('customFields', [...draft.customFields, { id: uid(), name: '', value: '', hidden: false }])}
-              >
-                <Plus size={14} /> Add field
-              </button>
-            </div>
-            {draft.customFields.length === 0 && <p className="muted small">No custom fields.</p>}
-            {draft.customFields.map((f) => (
-              <div className="custom-row" key={f.id}>
-                <input className="input" value={f.name} onChange={(e) => setField(f.id, { name: e.target.value })} placeholder="Name" aria-label="Field name" />
-                <input
-                  className="input mono"
-                  type={f.hidden ? 'password' : 'text'}
-                  value={f.value}
-                  onChange={(e) => setField(f.id, { value: e.target.value })}
-                  placeholder="Value"
-                  aria-label="Field value"
-                  autoComplete="off"
-                />
-                <label className="check" title="Hide value">
-                  <input type="checkbox" checked={f.hidden} onChange={(e) => setField(f.id, { hidden: e.target.checked })} /> Hide
-                </label>
-                <button type="button" className="icon-btn" aria-label="Remove field" onClick={() => set('customFields', draft.customFields.filter((x) => x.id !== f.id))}>
-                  <X size={16} />
-                </button>
-              </div>
-            ))}
           </div>
         )}
+
+        {noteOpen && (
+          <div className="extra-card">
+            <div className="extra-head">
+              <StickyNote size={15} />
+              <label htmlFor="pm-note">Note</label>
+              <button
+                type="button"
+                className="icon-btn extra-remove"
+                title="Remove note"
+                aria-label="Remove note"
+                onClick={() => {
+                  set('note', '');
+                  setNoteOpen(false);
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="extra-body">
+              <textarea id="pm-note" className="input" rows={3} value={draft.note} onChange={(e) => set('note', e.target.value)} placeholder="Anything worth remembering" autoFocus={!draft.note} />
+            </div>
+          </div>
+        )}
+
+        {draft.customFields.length > 0 && (
+          <div className="extra-card">
+            <div className="extra-head">
+              <ListPlus size={15} />
+              <span>Custom fields</span>
+            </div>
+            <div className="extra-body">
+              <div className="custom-head" aria-hidden>
+                <span>Name</span>
+                <span>Value</span>
+              </div>
+              {draft.customFields.map((f) => (
+                <div className="custom-row" key={f.id}>
+                  <input className="input" value={f.name} onChange={(e) => setField(f.id, { name: e.target.value })} placeholder="e.g. Port" aria-label="Field name" autoFocus={!f.name && !f.value} />
+                  <div className="input-affix">
+                    <input
+                      className="input mono"
+                      type={f.hidden ? 'password' : 'text'}
+                      value={f.value}
+                      onChange={(e) => setField(f.id, { value: e.target.value })}
+                      placeholder="Value"
+                      aria-label="Field value"
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      className={`icon-btn ${f.hidden ? 'on' : ''}`}
+                      title={f.hidden ? 'Hidden value: click to show it in the item' : 'Hide value in the item'}
+                      aria-label={f.hidden ? 'Show value' : 'Hide value'}
+                      aria-pressed={f.hidden}
+                      onClick={() => setField(f.id, { hidden: !f.hidden })}
+                    >
+                      {f.hidden ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                  <button type="button" className="icon-btn" title="Remove field" aria-label="Remove field" onClick={() => set('customFields', draft.customFields.filter((x) => x.id !== f.id))}>
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+              <button type="button" className="link-btn small extra-more" onClick={() => set('customFields', [...draft.customFields, { id: uid(), name: '', value: '', hidden: false }])}>
+                <Plus size={14} /> Add another field
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="extra-add">
+          {draft.websites.length === 0 && (
+            <button type="button" className="add-pill" onClick={() => set('websites', ['https://'])}>
+              <Plus size={14} /> Website
+            </button>
+          )}
+          {!noteOpen && (
+            <button type="button" className="add-pill" onClick={() => setNoteOpen(true)}>
+              <Plus size={14} /> Note
+            </button>
+          )}
+          {draft.customFields.length === 0 && (
+            <button type="button" className="add-pill" onClick={() => set('customFields', [{ id: uid(), name: '', value: '', hidden: false }])}>
+              <Plus size={14} /> Custom field
+            </button>
+          )}
+        </div>
 
         <label className="field-label" htmlFor="pm-tag">Tags</label>
         <div className="tag-editor">
