@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, ListChecks, Plus, Search, Star, Trash2, X } from 'lucide-react';
+import { ArrowDownAZ, Clock, FileUp, KeyRound, Layers, ListChecks, Plus, Search, Star, TagIcon, Trash2, X } from 'lucide-react';
 import type { VaultEntry, VaultEntryInput, VaultStatus } from '../../shared/types';
 import { api, isElectron } from '../api';
 import { errorText, useToast } from '../components/Toast';
@@ -72,6 +72,8 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [deletingTag, setDeletingTag] = useState<string | null>(null);
+  const [tagBusy, setTagBusy] = useState(false);
   const [mode, setMode] = useState<Mode>('view');
   const [draft, setDraft] = useState<VaultEntryInput | null>(null);
   const [baseline, setBaseline] = useState('');
@@ -222,6 +224,27 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
     }
   };
 
+  /** Remove a tag from every item that has it. The items themselves stay. */
+  const deleteTag = async (tag: string) => {
+    setTagBusy(true);
+    const tagged = entries.filter((e) => e.tags.includes(tag));
+    let done = 0;
+    try {
+      for (const e of tagged) {
+        const tagColors = { ...e.tagColors };
+        delete tagColors[tag];
+        upsert(await api.vault.save({ ...e, tags: e.tags.filter((t) => t !== tag), tagColors }));
+        done++;
+      }
+      toast(`Tag "${tag}" deleted`, 'success');
+    } catch (err) {
+      toast(`${errorText(err)} (${done} of ${tagged.length} items updated)`, 'error');
+    } finally {
+      setTagBusy(false);
+      setDeletingTag(null);
+    }
+  };
+
   const remove = async (entry: VaultEntry) => {
     if (!window.confirm(`Delete "${entry.title}"? This cannot be undone.`)) return;
     try {
@@ -313,7 +336,14 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
         <div className="nav-heading">Tags</div>
         <nav className="nav-group">
           {tagCounts.length === 0 && <p className="nav-empty">Tags you add to items show up here.</p>}
-          {tagCounts.map(([t, n]) => navItem({ kind: 'tag', tag: t }, <span className={`tag-dot tc-${colorOf(tagColorMap, t)}`} aria-hidden />, t, n, `tag:${t}`))}
+          {tagCounts.map(([t, n]) => (
+            <div className="nav-row" key={`tag:${t}`}>
+              {navItem({ kind: 'tag', tag: t }, <span className={`tag-dot tc-${colorOf(tagColorMap, t)}`} aria-hidden />, t, n)}
+              <button type="button" className="nav-del" title={`Delete tag ${t}`} aria-label={`Delete tag ${t}`} onClick={() => setDeletingTag(t)}>
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
         </nav>
 
         <div className="pm-sidebar-foot">
@@ -477,6 +507,35 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
         )}
       </section>
       {importDialog}
+      {deletingTag && (
+        <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !tagBusy && setDeletingTag(null)}
+          onKeyDown={(e) => e.key === 'Escape' && !tagBusy && setDeletingTag(null)}
+        >
+          <div className="card modal tag-del-modal" role="alertdialog" aria-modal="true" aria-labelledby="tag-del-title" aria-describedby="tag-del-text">
+            <button type="button" className="icon-btn tag-del-close" title="Close" aria-label="Close" onClick={() => setDeletingTag(null)} disabled={tagBusy}>
+              <X size={16} />
+            </button>
+            <div className="tag-del-icon" aria-hidden>
+              <TagIcon size={18} />
+            </div>
+            <h3 id="tag-del-title">Delete tag "{deletingTag}"?</h3>
+            <p id="tag-del-text" className="muted">
+              {(() => {
+                const n = entries.filter((e) => e.tags.includes(deletingTag)).length;
+                return `This tag will be removed from ${n} item${n === 1 ? '' : 's'}. The items themselves won't be deleted.`;
+              })()}
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-ghost" onClick={() => setDeletingTag(null)} disabled={tagBusy} autoFocus>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-danger" onClick={() => void deleteTag(deletingTag)} disabled={tagBusy}>
+                {tagBusy ? 'Deleting…' : 'Delete tag'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
