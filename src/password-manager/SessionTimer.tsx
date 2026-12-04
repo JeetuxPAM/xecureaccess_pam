@@ -36,25 +36,26 @@ export default function SessionTimer({ expiresAt, onExpired, onLock }: Props) {
       onExpired();
     } else if (remaining <= WARN_MS && remaining > 0 && !warned.current) {
       warned.current = true;
-      toast('Your session ends in 1 minute. Save any changes.', 'info');
+      toast('Your access ends in 1 minute. Save any changes.', 'info');
     }
   }, [remaining, onExpired, toast]);
 
   const pct = Math.max(0, Math.min(100, (remaining / SESSION_TOTAL_MS) * 100));
   const ending = remaining <= WARN_MS;
+  const lockTime = new Date(expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
   return (
-    <div className={`session-card ${ending ? 'ending' : ''}`} role="timer" aria-live="off" aria-label={`Session time remaining ${fmt(remaining)}`}>
+    <div className={`session-card ${ending ? 'ending' : ''}`} role="timer" aria-live="off" aria-label={`Access time left ${fmt(remaining)}`}>
       <div className="session-row">
         <Timer size={15} />
-        <span className="session-label">Session</span>
+        <span className="session-label">Access time left</span>
         <span className="session-time">{fmt(remaining)}</span>
       </div>
       <div className="session-bar">
         <span style={{ width: `${pct}%` }} />
       </div>
       <div className="session-row foot">
-        <span className="session-hint">{ending ? 'Ending soon' : 'remaining'}</span>
+        <span className="session-hint">{ending ? 'Ending soon' : `Until ${lockTime}`}</span>
         <button type="button" className="link-btn small session-lock" onClick={onLock}>
           <Lock size={12} /> Lock now
         </button>

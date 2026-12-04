@@ -41,7 +41,7 @@ export default function PasswordManager() {
     return (
       <LockScreen
         status={status}
-        notice={expired ? 'Your 10-minute session has ended. Sign in again to continue.' : undefined}
+        notice={expired ? 'Your 10-minute access time has ended. Sign in again to continue.' : undefined}
         onUnlocked={() => void refresh()}
       />
     );
