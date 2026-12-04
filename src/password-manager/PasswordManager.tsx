@@ -331,18 +331,12 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
         </div>
         {picking ? (
           <div className="pm-list-head picking">
-            <label className="pick-all" title={allPicked ? 'Clear selection' : 'Select all'}>
-              <input
-                type="checkbox"
-                checked={allPicked}
-                ref={(el) => {
-                  if (el) el.indeterminate = pickedItems.length > 0 && !allPicked;
-                }}
-                onChange={() => setPicked(allPicked ? new Set() : new Set(visible.map((e) => e.id)))}
-                aria-label="Select all"
-              />
-              <span>{pickedItems.length} selected</span>
-            </label>
+            <div className="pick-left">
+              <button className="icon-btn" title="Done" aria-label="Exit selection" onClick={stopPicking}>
+                <X size={15} />
+              </button>
+              <span className="pick-count">{pickedItems.length} selected</span>
+            </div>
             <div className="pick-actions">
               <button
                 className="icon-btn"
@@ -356,9 +350,17 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
               <button className="icon-btn danger" title="Delete selected" aria-label="Delete selected" disabled={!pickedItems.length} onClick={() => void bulkDelete()}>
                 <Trash2 size={15} />
               </button>
-              <button className="icon-btn" title="Done" aria-label="Exit selection" onClick={stopPicking}>
-                <X size={15} />
-              </button>
+              <input
+                type="checkbox"
+                className="pick-box pick-all"
+                title={allPicked ? 'Clear selection' : 'Select all'}
+                checked={allPicked}
+                ref={(el) => {
+                  if (el) el.indeterminate = pickedItems.length > 0 && !allPicked;
+                }}
+                onChange={() => setPicked(allPicked ? new Set() : new Set(visible.map((e) => e.id)))}
+                aria-label="Select all"
+              />
             </div>
           </div>
         ) : (
@@ -406,7 +408,6 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
                       }
                     }}
                   >
-                    {picking && <input type="checkbox" className="pick-box" checked={isPicked} readOnly tabIndex={-1} aria-hidden />}
                     <ItemIcon entry={e} />
                     <span className="pm-item-text">
                       <span className="pm-item-title">{e.title}</span>
@@ -422,6 +423,7 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
                       )}
                     </span>
                     {e.pinned && <Star size={13} className="fav" aria-label="Favorite" />}
+                    {picking && <input type="checkbox" className="pick-box" checked={isPicked} readOnly tabIndex={-1} aria-hidden />}
                   </div>
                 );
               })}

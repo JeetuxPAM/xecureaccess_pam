@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Eye, EyeOff, Globe, ListPlus, Plus, RefreshCw, Star, StickyNote, Tag, Trash2, X } from 'lucide-react';
+import { Check, Eye, EyeOff, Globe, ListPlus, Plus, RefreshCw, Star, StickyNote, Trash2, X } from 'lucide-react';
 import type { CustomField, VaultEntry, VaultEntryInput } from '../../shared/types';
 import PasswordGenerator from './PasswordGenerator';
 import SecretField from './SecretField';
@@ -323,72 +323,56 @@ export default function EntryEditor({ draft, tagColors, saving, onChange, onSave
           )}
         </div>
 
-        <div className="extra-card">
-          <div className="extra-head">
-            <Tag size={15} />
-            <span>Tags</span>
-          </div>
-          <div className="extra-body">
-            {draft.tags.length > 0 && (
-              <>
-                <div className="tag-head" aria-hidden>
-                  <span>Name</span>
-                  <span>Color</span>
-                </div>
-                {draft.tags.map((t, i) => {
-                  const color = tagColorFor(t);
-                  return (
-                    <div className="tag-row" key={i}>
-                      <input
-                        className="input"
-                        value={t}
-                        onChange={(e) => renameTag(i, e.target.value)}
-                        placeholder="e.g. prod"
-                        aria-label="Tag name"
-                        autoFocus={!t}
-                      />
-                      <div className="swatches" role="radiogroup" aria-label={`Color for ${t || 'tag'}`}>
-                        {TAG_COLORS.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            role="radio"
-                            aria-checked={color === c}
-                            aria-label={TAG_COLOR_LABELS[c]}
-                            title={TAG_COLOR_LABELS[c]}
-                            className={`swatch tc-${c} ${color === c ? 'on' : ''}`}
-                            onClick={() => setTagColor(t, c)}
-                          >
-                            {color === c && <Check size={11} strokeWidth={3} />}
-                          </button>
-                        ))}
-                      </div>
-                      <button type="button" className="icon-btn" title="Remove tag" aria-label="Remove tag" onClick={() => set('tags', draft.tags.filter((_, j) => j !== i))}>
-                        <Trash2 size={15} />
+        <h4 className="extras-heading">Tags</h4>
+
+        {draft.tags.length > 0 && (
+          <div className="tag-list">
+            {draft.tags.map((t, i) => {
+              const color = tagColorFor(t);
+              return (
+                <div className="tag-row" key={i}>
+                  <input
+                    className="input"
+                    value={t}
+                    onChange={(e) => renameTag(i, e.target.value)}
+                    placeholder="Tag name, e.g. prod"
+                    aria-label="Tag name"
+                    autoFocus={!t}
+                  />
+                  <div className="swatches" role="radiogroup" aria-label={`Color for ${t || 'tag'}`}>
+                    {TAG_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        role="radio"
+                        aria-checked={color === c}
+                        aria-label={TAG_COLOR_LABELS[c]}
+                        title={TAG_COLOR_LABELS[c]}
+                        className={`swatch tc-${c} ${color === c ? 'on' : ''}`}
+                        onClick={() => setTagColor(t, c)}
+                      >
+                        {color === c && <Check size={11} strokeWidth={3} />}
                       </button>
-                    </div>
-                  );
-                })}
-              </>
-            )}
-
-            {unusedTags.length > 0 && (
-              <div className="tag-existing">
-                <span className="tag-existing-label">Existing tags</span>
-                <div className="tag-existing-list">
-                  {unusedTags.map((t) => (
-                    <button key={t} type="button" className={`tag-chip tc-${colorOf(tagColors, t)}`} onClick={() => addTag(t)} title={`Add ${t}`}>
-                      <Plus size={11} /> {t}
-                    </button>
-                  ))}
+                    ))}
+                  </div>
+                  <button type="button" className="icon-btn" title="Remove tag" aria-label="Remove tag" onClick={() => set('tags', draft.tags.filter((_, j) => j !== i))}>
+                    <Trash2 size={15} />
+                  </button>
                 </div>
-              </div>
-            )}
-
-            <button type="button" className="link-btn small extra-more" onClick={() => set('tags', [...draft.tags, ''])}>
-              <Plus size={14} /> {draft.tags.length ? 'Add another tag' : 'Add a tag'}
-            </button>
+              );
+            })}
           </div>
+        )}
+
+        <div className="extra-add tag-add">
+          {unusedTags.map((t) => (
+            <button key={t} type="button" className={`tag-chip pick tc-${colorOf(tagColors, t)}`} onClick={() => addTag(t)} title={`Add tag ${t}`}>
+              <Plus size={13} /> {t}
+            </button>
+          ))}
+          <button type="button" className="add-pill" onClick={() => set('tags', [...draft.tags.filter((x) => x.trim()), ''])}>
+            <Plus size={14} /> Custom tag
+          </button>
         </div>
       </div>
 
