@@ -20,6 +20,7 @@ import type { VaultEntry } from '../../shared/types';
 import { api } from '../api';
 import { errorText, useToast } from '../components/Toast';
 import ItemIcon from './ItemIcon';
+import { colorOf, type TagColor } from './tags';
 import { formatDateTime, passwordStrength } from './util';
 
 interface Props {
@@ -27,9 +28,11 @@ interface Props {
   onEdit(): void;
   onDelete(): void;
   onTogglePin(): void;
+  /** Current color of every tag in the vault. */
+  tagColors: Record<string, TagColor>;
 }
 
-export default function ItemDetail({ entry, onEdit, onDelete, onTogglePin }: Props) {
+export default function ItemDetail({ entry, onEdit, onDelete, onTogglePin, tagColors }: Props) {
   const strength = passwordStrength(entry.password);
 
   return (
@@ -101,7 +104,7 @@ export default function ItemDetail({ entry, onEdit, onDelete, onTogglePin }: Pro
           <Section label="Tags" bare>
             <div className="detail-tags">
               {entry.tags.map((t) => (
-                <span className="chip" key={t}>
+                <span className={`tag-chip tc-${colorOf(tagColors, t)}`} key={t}>
                   <Tag size={11} /> {t}
                 </span>
               ))}

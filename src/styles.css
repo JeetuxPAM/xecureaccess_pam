@@ -396,12 +396,6 @@ textarea.input.masked { -webkit-text-security: disc; }
 .add-pill:hover { border-style: solid; border-color: var(--primary); color: var(--primary); background: #f5f8ff; }
 .add-pill:hover svg { color: var(--primary); }
 
-.tag-editor {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid var(--border-strong);
-  border-radius: 6px; padding: 4px 4px 4px 8px; min-height: 38px;
-}
-.tag-editor:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(11, 79, 209, .12); }
-.tag-input { flex: 1; min-width: 80px; border: 0; outline: none; font: inherit; font-size: 13px; padding: 4px 0; background: transparent; }
 
 /* ---------- Vault lock / setup ---------- */
 .lock-screen {
@@ -521,3 +515,50 @@ textarea.input.masked { -webkit-text-security: disc; }
 .gen-card-title svg { color: var(--primary); }
 .gen-card-body { padding: 0 16px; }
 .gen-card-body .gen-row:last-child { border-bottom: 0; }
+
+/* ---------- Tag colors (pastel) ---------- */
+.tc-slate  { --tag-bg: #f1f5f9; --tag-fg: #475569; --tag-dot: #94a3b8; }
+.tc-blue   { --tag-bg: #e0ecff; --tag-fg: #1e4fae; --tag-dot: #6d9cf0; }
+.tc-green  { --tag-bg: #dcfce7; --tag-fg: #166534; --tag-dot: #5cc488; }
+.tc-yellow { --tag-bg: #fef6c3; --tag-fg: #854d0e; --tag-dot: #eac435; }
+.tc-orange { --tag-bg: #ffedd5; --tag-fg: #9a3412; --tag-dot: #f59a4f; }
+.tc-pink   { --tag-bg: #fce7f3; --tag-fg: #9d174d; --tag-dot: #ec7fb5; }
+.tc-purple { --tag-bg: #ede9fe; --tag-fg: #5b21b6; --tag-dot: #a78bfa; }
+
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 500; background: var(--tag-bg); color: var(--tag-fg); border: 1px solid transparent; white-space: nowrap;
+}
+.tag-chip.sm { height: 18px; padding: 0 7px; font-size: 11px; }
+button.tag-chip { cursor: pointer; font-family: inherit; border-style: dashed; border-color: var(--tag-dot); }
+button.tag-chip:hover { border-style: solid; }
+.tag-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tag-dot); flex-shrink: 0; margin: 0 3px; }
+
+/* Tags card in the editor */
+.tag-head, .tag-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 32px; gap: 12px; align-items: center; }
+.tag-head { font-size: 12px; font-weight: 500; color: #64748b; margin-bottom: 8px; }
+.tag-row { padding: 10px 0; border-top: 1px solid #eef2f7; }
+.tag-head + .tag-row { border-top: 0; padding-top: 0; }
+.swatches { display: flex; gap: 6px; }
+.swatch {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; padding: 0;
+  background: var(--tag-bg); border: 1.5px solid var(--tag-dot); color: var(--tag-fg); transition: transform .1s, box-shadow .1s;
+}
+.swatch:hover { transform: scale(1.08); }
+.swatch.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--tag-dot); }
+.swatch:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.tag-existing { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 4px; border-top: 1px solid #eef2f7; }
+.tag-head ~ .tag-existing { margin-top: 2px; }
+.tag-existing-label { font-size: 12px; font-weight: 500; color: #64748b; }
+.tag-existing-list { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Item list: tags under the title, multi-select */
+.pm-item-tags { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; margin-top: 2px; }
+.pm-item-more { font-size: 11px; color: var(--pm-muted); flex-shrink: 0; }
+.pm-list-tools { display: flex; align-items: center; gap: 2px; }
+.pm-list-head.picking { padding: 0 10px 8px 14px; }
+.pick-all { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: #0f172a; cursor: pointer; }
+.pick-all input, .pick-box { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; flex-shrink: 0; }
+.pick-box { pointer-events: none; }
+.pick-actions { display: flex; align-items: center; gap: 2px; }
+.pm-item.picked { background: var(--primary-soft); }

@@ -7,6 +7,10 @@ export interface CustomField {
   hidden: boolean;
 }
 
+/** Pastel colors a tag can be shown in. */
+export const TAG_COLORS = ['slate', 'blue', 'green', 'yellow', 'orange', 'pink', 'purple'] as const;
+export type TagColor = (typeof TAG_COLORS)[number];
+
 export interface VaultEntry {
   id: string;
   title: string;
@@ -17,6 +21,8 @@ export interface VaultEntry {
   note: string;
   customFields: CustomField[];
   tags: string[];
+  /** Color for each tag on this item (tag name -> color). Older items may not have it. */
+  tagColors?: Record<string, TagColor>;
   pinned: boolean;
   createdAt: string;
   updatedAt: string;
