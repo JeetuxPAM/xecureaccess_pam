@@ -64,7 +64,7 @@ function browserMock(): XecureApi {
     const a = account();
     checkExpiry();
     // Preview/demo: always show the sign-in screen; any email + password gets in.
-    return { hasAccount: true, email: a?.email ?? get<string | undefined>('lastEmail', undefined), unlocked, expiresAt: unlocked ? expiresAt : undefined };
+    return { hasAccount: true, email: currentEmail || get<string | undefined>('lastEmail', undefined) || a?.email, unlocked, expiresAt: unlocked ? expiresAt : undefined };
   };
   const requireUnlocked = () => {
     checkExpiry();
