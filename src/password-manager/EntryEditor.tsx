@@ -164,6 +164,18 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
             <div className="extra-head">
               <Globe size={15} />
               <span>Websites</span>
+              <button
+                type="button"
+                className="icon-btn extra-remove"
+                title="Remove websites"
+                aria-label="Remove websites"
+                onClick={() => {
+                  const filled = draft.websites.some((w) => w.trim() && !/^https?:\/\/$/i.test(w.trim()));
+                  if (!filled || window.confirm('Remove all websites from this item?')) set('websites', []);
+                }}
+              >
+                <X size={15} />
+              </button>
             </div>
             <div className="extra-body">
               {draft.websites.map((w, i) => (
@@ -217,6 +229,18 @@ export default function EntryEditor({ draft, allTags, saving, onChange, onSave, 
             <div className="extra-head">
               <ListPlus size={15} />
               <span>Custom fields</span>
+              <button
+                type="button"
+                className="icon-btn extra-remove"
+                title="Remove custom fields"
+                aria-label="Remove custom fields"
+                onClick={() => {
+                  const filled = draft.customFields.some((f) => f.name.trim() || f.value.trim());
+                  if (!filled || window.confirm('Remove all custom fields from this item?')) set('customFields', []);
+                }}
+              >
+                <X size={15} />
+              </button>
             </div>
             <div className="extra-body">
               <div className="custom-head" aria-hidden>
