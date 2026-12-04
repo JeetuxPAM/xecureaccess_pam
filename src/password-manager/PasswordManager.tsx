@@ -176,7 +176,13 @@ function Vault({ email, expiresAt, onExpired, onLock }: { email: string; expires
     if (!draft) return;
     setSaving(true);
     try {
-      const saved = await api.vault.save(draft);
+      // Drop rows that were added but left blank (a bare "https://", an empty custom field).
+      const cleaned = {
+        ...draft,
+        websites: draft.websites.map((w) => w.trim()).filter((w) => w && !/^https?:\/\/$/i.test(w)),
+        customFields: draft.customFields.filter((f) => f.name.trim() || f.value.trim()),
+      };
+      const saved = await api.vault.save(cleaned);
       upsert(saved);
       setSelectedId(saved.id);
       stopEdit();

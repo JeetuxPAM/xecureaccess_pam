@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileUp, X } from 'lucide-react';
 import type { VaultEntry } from '../../shared/types';
 import { api } from '../api';
@@ -20,6 +20,12 @@ export default function ImportDialog({ onClose, onImported }: Props) {
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
 
   const read = async (file: File | undefined) => {
     if (!file) return;
