@@ -441,15 +441,13 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
                     <ItemIcon entry={e} />
                     <span className="pm-item-text">
                       <span className="pm-item-title">{e.title}</span>
-                      {e.tags.length > 0 ? (
+                      {e.tags.length > 0 && (
                         <span className="pm-item-tags">
                           {e.tags.slice(0, 3).map((t) => (
                             <span key={t} className={`tag-chip sm tc-${colorOf(tagColorMap, t)}`}>{t}</span>
                           ))}
                           {e.tags.length > 3 && <span className="pm-item-more">+{e.tags.length - 3}</span>}
                         </span>
-                      ) : (
-                        <span className="pm-item-sub">{e.username || e.websites[0] || (e.secretKey ? 'Secret key' : 'No tags')}</span>
                       )}
                     </span>
                     {e.pinned && <Star size={13} className="fav" aria-label="Favorite" />}
