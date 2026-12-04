@@ -512,6 +512,9 @@ function Vault({ expiresAt, onExpired }: { expiresAt: number; onExpired(): void 
           onKeyDown={(e) => e.key === 'Escape' && !tagBusy && setDeletingTag(null)}
         >
           <div className="card modal tag-del-modal" role="alertdialog" aria-modal="true" aria-labelledby="tag-del-title" aria-describedby="tag-del-text">
+            <button type="button" className="icon-btn tag-del-close" title="Close" aria-label="Close" onClick={() => setDeletingTag(null)} disabled={tagBusy}>
+              <X size={16} />
+            </button>
             <div className="tag-del-icon" aria-hidden>
               <TagIcon size={18} />
             </div>
