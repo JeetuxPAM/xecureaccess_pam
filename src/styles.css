@@ -249,7 +249,6 @@ textarea.input.masked { -webkit-text-security: disc; }
 .pm-item.selected .item-icon { background: #fff; color: var(--primary); }
 .pm-item-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .pm-item-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pm-item-sub { font-size: 12px; color: var(--pm-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pm-item .fav { color: var(--star); fill: var(--star); flex-shrink: 0; }
 .pm-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; color: var(--pm-faint); font-size: 13px; text-align: center; }
 .pm-empty p { margin: 0; }
