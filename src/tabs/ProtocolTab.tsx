@@ -99,6 +99,13 @@ function ConfigureDialog(props: {
   const [path, setPath] = useState(initial?.executablePath ?? client.defaultPath ?? '');
   const [args, setArgs] = useState(initial?.arguments ?? '');
 
+  const { onClose } = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <form

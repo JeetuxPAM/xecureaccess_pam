@@ -180,9 +180,15 @@ function browserMock(): XecureApi {
         return get('device', { serverUrl: '', registered: false });
       },
       async register(serverUrl, secretKey) {
-        if (!/^https:\/\//i.test(serverUrl)) throw new Error('PAM server URL must use https://');
+        let url: URL;
+        try {
+          url = new URL(serverUrl.trim());
+        } catch {
+          throw new Error('Enter a valid PAM server URL.');
+        }
+        if (url.protocol !== 'https:') throw new Error('PAM server URL must use https://');
         if (!secretKey.trim()) throw new Error('Secret key is required.');
-        const d = { serverUrl, registered: true, registeredAt: new Date().toISOString() };
+        const d = { serverUrl: url.origin, registered: true, registeredAt: new Date().toISOString() };
         set('device', d);
         return d;
       },
