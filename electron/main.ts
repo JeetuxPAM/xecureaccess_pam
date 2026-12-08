@@ -4,7 +4,8 @@ import type { ClientConfig, DeviceRegistration, ProtocolConfig, VaultEntryInput 
 import { encrypt, isEncryptionAvailable, readJson, writeJson } from './store';
 import { vault } from './vault';
 
-const DEV_URL = process.env.VITE_DEV_SERVER_URL;
+// Set by `npm run dev`: load the renderer from the local dev server instead of the renderer/ folder.
+const DEV_URL = process.env.DEV_SERVER_URL;
 let win: BrowserWindow | null = null;
 
 function createWindow() {
@@ -34,7 +35,7 @@ function createWindow() {
   });
 
   if (DEV_URL) void win.loadURL(DEV_URL);
-  else void win.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'));
+  else void win.loadFile(path.join(__dirname, '..', '..', 'renderer', 'index.html'));
 }
 
 /* ---------- Password manager ---------- */

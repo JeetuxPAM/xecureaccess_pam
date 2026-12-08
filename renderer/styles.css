@@ -1,3 +1,8 @@
+/* Poppins (SIL Open Font License, see fonts/LICENSE-poppins.txt), latin subset. */
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/poppins-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/poppins-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Poppins'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/poppins-latin-600-normal.woff2') format('woff2'); }
+
 :root {
   --bg: #f4f6fa;
   --surface: #ffffff;
@@ -24,7 +29,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { height: 100%; margin: 0; }
+[hidden] { display: none !important; }
+html, body, #app { height: 100%; margin: 0; }
 body { background: var(--bg); }
 h1, h2, h3, p { margin: 0; }
 button { font: inherit; color: inherit; }

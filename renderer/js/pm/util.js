@@ -1,7 +1,5 @@
-
-export type Strength = 'weak' | 'fair' | 'strong';
-
-export function passwordStrength(pw: string): Strength | null {
+/** 'weak' | 'fair' | 'strong', or null for an empty password. */
+export function passwordStrength(pw) {
   if (!pw) return null;
   const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
   if (pw.length < 10 || classes < 2) return 'weak';
@@ -9,7 +7,7 @@ export function passwordStrength(pw: string): Strength | null {
   return 'fair';
 }
 
-export function dateGroup(iso: string, now = new Date()): string {
+export function dateGroup(iso, now = new Date()) {
   const d = new Date(iso);
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const day = 86_400_000;
@@ -19,7 +17,7 @@ export function dateGroup(iso: string, now = new Date()): string {
   return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
-export function formatDateTime(iso: string): string {
+export function formatDateTime(iso) {
   const d = new Date(iso);
   const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const group = dateGroup(iso);
