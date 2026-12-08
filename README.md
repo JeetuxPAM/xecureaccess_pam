@@ -1,6 +1,6 @@
 # XecureAccess – Device Configuration
 
-Desktop client (Electron + React + TypeScript) for the XecureAccess PAM platform.
+Desktop client (Electron) for the XecureAccess PAM platform. The screens are plain HTML, CSS and JavaScript (ES modules, no framework or bundler); the Electron main process is TypeScript.
 
 | Tab | What it does |
 | --- | --- |
@@ -23,10 +23,10 @@ Desktop client (Electron + React + TypeScript) for the XecureAccess PAM platform
 
 ```bash
 npm install
-npm run dev        # Vite + Electron with hot reload
-npm run dev:web    # renderer only in a browser (uses an UNENCRYPTED localStorage mock)
-npm run typecheck
-npm run build      # renderer -> dist/, main -> dist-electron/
+npm run dev        # static dev server + Electron (reload the window with Ctrl+R after editing renderer/)
+npm run dev:web    # renderer only in a browser at http://localhost:5173 (uses an UNENCRYPTED localStorage mock)
+npm run typecheck  # main process
+npm run build      # main process -> dist-electron/ (renderer/ is shipped as-is)
 npm start          # run the built app
 npm run dist       # Windows installer via electron-builder
 ```
@@ -35,10 +35,15 @@ npm run dist       # Windows installer via electron-builder
 
 ```
 electron/   main process: window, IPC handlers, encrypted JSON store, vault
-shared/     types shared by main and renderer
-src/        React renderer
-  tabs/               Protocol and Web Apps tabs
-  password-manager/   Password Manager tab, editor, secret field
+shared/     types for the main process and the renderer API (window.xecure)
+renderer/   the screens: index.html, styles.css, fonts/
+  js/main.js          tab switching
+  js/dom.js           h() element helper, icons, toasts
+  js/icons.js         Lucide icons used by the app (inline SVG)
+  js/api.js           window.xecure bridge, or a localStorage mock in a plain browser
+  js/protocol-tab.js, js/webapps-tab.js
+  js/pm/              Password Manager: sign-in, vault, editor, generator, import, tags
+scripts/serve.mjs   dependency-free static server for development
 ```
 
 ## Known gaps

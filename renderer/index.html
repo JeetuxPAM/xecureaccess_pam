@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; script-src 'self'; connect-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>XecureAccess - Device Configuration</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <div id="app" class="app">
+      <nav class="tabs" role="tablist">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="protocol">Protocol</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="webapps">Web Apps</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="passwords">Password Manager</button>
+      </nav>
+      <main class="content" id="content"></main>
+    </div>
+  </body>
+</html>
